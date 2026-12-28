@@ -14,7 +14,8 @@ import android.graphics.SweepGradient
 import android.util.AttributeSet
 import android.view.View
 import android.view.animation.LinearInterpolator
-import kotlin.math.cos
+import com.royvan.royturbo12c.utils.ThemePrefs
+import com.royvan.royturbo12c.utils.TurboAccentTheme
 import kotlin.math.min
 import kotlin.math.sin
 
@@ -27,6 +28,7 @@ class TurboFan3DView @JvmOverloads constructor(
     private var rotationAngle = 0f
     private var pulsePhase = 0f
     private var sweepAngle = 0f
+    private var accentTheme: TurboAccentTheme = ThemePrefs.getAccentTheme(context)
 
     private var animator: ValueAnimator? = null
 
@@ -41,7 +43,7 @@ class TurboFan3DView @JvmOverloads constructor(
     private val bladeHighlightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.STROKE
         strokeWidth = 2f
-        color = Color.parseColor("#80E0FFFF")
+        color = Color.parseColor("#80FFFFFF")
     }
     private val corePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         style = Paint.Style.FILL
@@ -53,8 +55,14 @@ class TurboFan3DView @JvmOverloads constructor(
         setLayerType(LAYER_TYPE_HARDWARE, null)
     }
 
+    fun applyTheme(theme: TurboAccentTheme) {
+        accentTheme = theme
+        invalidate()
+    }
+
     fun startTurboAnimation() {
         if (animator?.isRunning == true) return
+        accentTheme = ThemePrefs.getAccentTheme(context)
         animator = ValueAnimator.ofFloat(0f, 360f).apply {
             duration = 900L
             repeatCount = ValueAnimator.INFINITE
@@ -92,29 +100,25 @@ class TurboFan3DView @JvmOverloads constructor(
         val radius = min(cx, cy) * 0.90f
         if (radius <= 0f) return
 
+        val primaryColor = Color.parseColor(accentTheme.primaryHex)
+        val secondaryColor = Color.parseColor(accentTheme.secondaryHex)
+        val glowPrimary = Color.parseColor(accentTheme.glowPrimaryHex)
+        val glowSecondary = Color.parseColor(accentTheme.glowSecondaryHex)
+
         // 1. Ambient 3D Neon Glow Backdrop
         bgGlowPaint.shader = RadialGradient(
             cx, cy, radius * (0.95f + pulsePhase * 0.08f),
-            intArrayOf(
-                Color.parseColor("#6600E5FF"),
-                Color.parseColor("#33FF3B30"),
-                Color.TRANSPARENT
-            ),
+            intArrayOf(glowPrimary, glowSecondary, Color.TRANSPARENT),
             floatArrayOf(0f, 0.55f, 1f),
             Shader.TileMode.CLAMP
         )
         canvas.drawCircle(cx, cy, radius, bgGlowPaint)
 
-        // 2. Outer Rotating Cyber Ring (Metallic Sweep)
+        // 2. Outer Rotating Cyber Ring
         ringPaint.strokeWidth = radius * 0.06f
         ringPaint.shader = SweepGradient(
             cx, cy,
-            intArrayOf(
-                Color.parseColor("#00E5FF"),
-                Color.parseColor("#2979FF"),
-                Color.parseColor("#FF3B30"),
-                Color.parseColor("#00E5FF")
-            ),
+            intArrayOf(primaryColor, secondaryColor, primaryColor),
             null
         )
         canvas.save()
@@ -124,13 +128,13 @@ class TurboFan3DView @JvmOverloads constructor(
         canvas.drawArc(rectF, 0f, 290f, false, ringPaint)
         canvas.restore()
 
-        // 3. Inner Bezel Ring (3D Depth)
+        // 3. Inner Bezel Ring
         ringPaint.shader = null
         ringPaint.strokeWidth = radius * 0.03f
         ringPaint.color = Color.parseColor("#55FFFFFF")
         canvas.drawCircle(cx, cy, radius * 0.78f, ringPaint)
 
-        // 4. 3D Sculpted Turbine Blades (7 Blades with Perspective Shading)
+        // 4. 3D Sculpted Turbine Blades (7 Blades)
         canvas.save()
         canvas.rotate(rotationAngle, cx, cy)
         val bladeCount = 7
@@ -155,14 +159,13 @@ class TurboFan3DView @JvmOverloads constructor(
             )
             bladePath.close()
 
-            // Gradient giving 3D curved metallic blade look
             bladePaint.shader = LinearGradient(
                 cx + bladeInnerR, cy - radius * 0.2f,
                 cx + bladeOuterR, cy + radius * 0.1f,
                 if (i % 2 == 0)
-                    intArrayOf(Color.parseColor("#E61C2538"), Color.parseColor("#00E5FF"))
+                    intArrayOf(Color.parseColor("#E61C2538"), primaryColor)
                 else
-                    intArrayOf(Color.parseColor("#E61C2538"), Color.parseColor("#FF5252")),
+                    intArrayOf(Color.parseColor("#E61C2538"), secondaryColor),
                 null,
                 Shader.TileMode.CLAMP
             )
@@ -175,17 +178,12 @@ class TurboFan3DView @JvmOverloads constructor(
         // 5. Center 3D Metallic Hub Cap
         corePaint.shader = RadialGradient(
             cx - radius * 0.07f, cy - radius * 0.07f, radius * 0.26f,
-            intArrayOf(
-                Color.parseColor("#FFFFFF"),
-                Color.parseColor("#00E5FF"),
-                Color.parseColor("#111318")
-            ),
+            intArrayOf(Color.parseColor("#FFFFFF"), primaryColor, Color.parseColor("#111318")),
             floatArrayOf(0f, 0.38f, 1f),
             Shader.TileMode.CLAMP
         )
         canvas.drawCircle(cx, cy, radius * 0.23f, corePaint)
 
-        // Core outer trim
         ringPaint.strokeWidth = radius * 0.025f
         ringPaint.color = Color.parseColor("#E6FFFFFF")
         canvas.drawCircle(cx, cy, radius * 0.23f, ringPaint)

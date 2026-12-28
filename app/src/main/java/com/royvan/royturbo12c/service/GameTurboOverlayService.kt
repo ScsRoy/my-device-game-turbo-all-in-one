@@ -34,6 +34,7 @@ import com.royvan.royturbo12c.utils.GameSpacePrefs
 import com.royvan.royturbo12c.utils.OverlayPrefs
 import com.royvan.royturbo12c.utils.StatsPrefs
 import com.royvan.royturbo12c.utils.SystemUtils
+import com.royvan.royturbo12c.utils.ThemePrefs
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -48,14 +49,15 @@ class GameTurboOverlayService : Service() {
     private var miniHudView: View? = null
     private var miniHudText: TextView? = null
     private var miniHudDot: View? = null
-    private var miniHudParams: WindowManager.LayoutParams? = null
     private var sideHandleView: View? = null
     private var sidebarPanelView: View? = null
 
     private var lastForegroundPkg: String = ""
     private var lastOptimizedPkg: String = ""
     private var lastAutoCoolTimestamp: Long = 0L
+    private var lastLowBatteryAlertTimestamp: Long = 0L
     private var isMonitoring = false
+    private var isBalancedMode = false
 
     private val defaultGamePackages = setOf(
         "com.mobile.legends",
@@ -71,9 +73,12 @@ class GameTurboOverlayService : Service() {
     companion object {
         const val ACTION_TRIGGER_TURBO = "com.royvan.royturbo12c.ACTION_TRIGGER_TURBO"
         const val ACTION_REFRESH_HUD = "com.royvan.royturbo12c.ACTION_REFRESH_HUD"
+        const val ACTION_REFRESH_THEME = "com.royvan.royturbo12c.ACTION_REFRESH_THEME"
         const val EXTRA_GAME_PACKAGE = "extra_game_package"
         private const val OVERHEAT_THRESHOLD_C = 40.0f
         private const val AUTO_COOL_COOLDOWN_MS = 60_000L
+        private const val LOW_BATTERY_THRESHOLD_PCT = 20
+        private const val LOW_BATTERY_COOLDOWN_MS = 180_000L
     }
 
     private fun getAllTrackedGamePackages(): Set<String> {
@@ -92,7 +97,7 @@ class GameTurboOverlayService : Service() {
             if (fgPkg.isNotEmpty() && fgPkg != lastForegroundPkg) {
                 lastForegroundPkg = fgPkg
                 if (trackedGames.contains(fgPkg)) {
-                    if (lastOptimizedPkg != fgPkg) {
+                    if (lastOptimizedPkg != fgPkg && !isBalancedMode) {
                         lastOptimizedPkg = fgPkg
                         triggerAutoOptimizeAndFanOverlay(fgPkg)
                     }
@@ -110,12 +115,10 @@ class GameTurboOverlayService : Service() {
                 }
             }
 
-            // Sinkronisasi toggle Mini HUD jika diubah dari aplikasi
             if (!OverlayPrefs.isMiniHudEnabled(this@GameTurboOverlayService) && miniHudView != null) {
                 hideMiniHud()
             }
 
-            // Update Mini HUD & Cek Suhu Panas (>= 40C -> Auto Dinginkan)
             val tel = SystemUtils.getDeviceTelemetry(this@GameTurboOverlayService)
             if (lastForegroundPkg.isNotEmpty() && trackedGames.contains(lastForegroundPkg)) {
                 StatsPrefs.recordGamePeakTemp(this@GameTurboOverlayService, lastForegroundPkg, tel.batteryTempC)
@@ -123,12 +126,29 @@ class GameTurboOverlayService : Service() {
             if (miniHudView != null) {
                 updateMiniHud(tel.batteryTempC, tel.usedRamPercent)
             }
-            if (tel.batteryTempC >= OVERHEAT_THRESHOLD_C) {
-                val now = System.currentTimeMillis()
-                if (now - lastAutoCoolTimestamp >= AUTO_COOL_COOLDOWN_MS) {
-                    lastAutoCoolTimestamp = now
-                    triggerAutoCoolDown(tel.batteryTempC)
-                }
+
+            val now = System.currentTimeMillis()
+            // Auto Dinginkan saat suhu >= 40°C
+            if (tel.batteryTempC >= OVERHEAT_THRESHOLD_C && (now - lastAutoCoolTimestamp >= AUTO_COOL_COOLDOWN_MS)) {
+                lastAutoCoolTimestamp = now
+                triggerAutoCoolDown(tel.batteryTempC)
+            }
+
+            // Mode Hemat Daya Darurat saat baterai < 20%
+            if (ThemePrefs.isLowBatteryGuardEnabled(this@GameTurboOverlayService) &&
+                tel.batteryLevel in 1 until LOW_BATTERY_THRESHOLD_PCT &&
+                (now - lastLowBatteryAlertTimestamp >= LOW_BATTERY_COOLDOWN_MS)
+            ) {
+                lastLowBatteryAlertTimestamp = now
+                isBalancedMode = true
+                showFanTurbo3DBanner(
+                    titleText = "BATERAI LEMAH (${tel.batteryLevel}%)",
+                    subtitleText = "Mode Hemat Daya Darurat aktif",
+                    badgeText = "Balanced Mode • Auto-Boost dijeda",
+                    accentColor = "#FFD700"
+                )
+            } else if (tel.batteryLevel >= LOW_BATTERY_THRESHOLD_PCT + 5) {
+                isBalancedMode = false
             }
 
             handler.postDelayed(this, 3000L)
@@ -161,6 +181,15 @@ class GameTurboOverlayService : Service() {
         showSideHandle()
 
         when (intent?.action) {
+            ACTION_REFRESH_THEME -> {
+                removeViewSafe(sideHandleView)
+                sideHandleView = null
+                showSideHandle()
+                if (miniHudView != null) {
+                    hideMiniHud()
+                    if (OverlayPrefs.isMiniHudEnabled(this)) showMiniHud()
+                }
+            }
             ACTION_REFRESH_HUD -> {
                 if (OverlayPrefs.isMiniHudEnabled(this) &&
                     getAllTrackedGamePackages().contains(lastForegroundPkg)
@@ -175,11 +204,7 @@ class GameTurboOverlayService : Service() {
                 lastOptimizedPkg = gamePkg
                 lastForegroundPkg = gamePkg
                 DndManager.enableDndIfPermitted(this)
-                if (OverlayPrefs.isMiniHudEnabled(this)) {
-                    showMiniHud()
-                } else {
-                    hideMiniHud()
-                }
+                if (OverlayPrefs.isMiniHudEnabled(this)) showMiniHud() else hideMiniHud()
                 triggerAutoOptimizeAndFanOverlay(gamePkg)
             }
         }
@@ -209,14 +234,14 @@ class GameTurboOverlayService : Service() {
         val notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(this, channelId)
                 .setContentTitle("RoyTurbo 12C Aktif")
-                .setContentText("Mini HUD, Auto-Cool & Floating Fan Turbo 3D siap")
+                .setContentText("Mini HUD, Auto-Cool, Hemat Daya & Fan Turbo 3D siap")
                 .setSmallIcon(android.R.drawable.ic_menu_manage)
                 .build()
         } else {
             @Suppress("DEPRECATION")
             Notification.Builder(this)
                 .setContentTitle("RoyTurbo 12C Aktif")
-                .setContentText("Mini HUD, Auto-Cool & Floating Fan Turbo 3D siap")
+                .setContentText("Mini HUD, Auto-Cool, Hemat Daya & Fan Turbo 3D siap")
                 .setSmallIcon(android.R.drawable.ic_menu_manage)
                 .build()
         }
@@ -235,6 +260,7 @@ class GameTurboOverlayService : Service() {
     }
 
     private fun triggerAutoOptimizeAndFanOverlay(gamePkg: String) {
+        val theme = ThemePrefs.getAccentTheme(this)
         val (killed, freedMb) = SystemUtils.clearAllBackgroundApps(
             this,
             excludePackage = gamePkg.ifEmpty { null }
@@ -244,8 +270,8 @@ class GameTurboOverlayService : Service() {
         showFanTurbo3DBanner(
             titleText = "ROYTURBO 3D • ACTIVE",
             subtitleText = "Auto-Optimize: $killed apps • +${freedMb}MB RAM",
-            badgeText = "WILD BOOST • HELIO G85",
-            accentColor = "#00E5FF"
+            badgeText = "${theme.displayName.uppercase()} • HELIO G85",
+            accentColor = theme.primaryHex
         )
     }
 
@@ -291,6 +317,7 @@ class GameTurboOverlayService : Service() {
     @SuppressLint("ClickableViewAccessibility")
     private fun showMiniHud() {
         if (miniHudView != null) return
+        val theme = ThemePrefs.getAccentTheme(this)
 
         val pill = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -299,7 +326,7 @@ class GameTurboOverlayService : Service() {
             background = GradientDrawable().apply {
                 setColor(Color.parseColor("#B80D1117"))
                 cornerRadius = 20.dp().toFloat()
-                setStroke(1.dp(), Color.parseColor("#5500E5FF"))
+                setStroke(1.dp(), Color.parseColor(theme.primaryHex))
             }
         }
 
@@ -365,7 +392,6 @@ class GameTurboOverlayService : Service() {
             miniHudView = pill
             miniHudText = tv
             miniHudDot = dot
-            miniHudParams = params
             val tel = SystemUtils.getDeviceTelemetry(this)
             updateMiniHud(tel.batteryTempC, tel.usedRamPercent)
         } catch (_: Exception) {
@@ -388,7 +414,6 @@ class GameTurboOverlayService : Service() {
         miniHudView = null
         miniHudText = null
         miniHudDot = null
-        miniHudParams = null
     }
 
     private fun showFanTurbo3DBanner(
@@ -416,26 +441,23 @@ class GameTurboOverlayService : Service() {
         container.addView(fan3D, LinearLayout.LayoutParams(54.dp(), 54.dp()).apply { marginEnd = 12.dp() })
 
         val textGroup = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val title = TextView(this).apply {
+        textGroup.addView(TextView(this).apply {
             text = titleText
             textSize = 12f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor(accentColor))
-        }
-        val subtitle = TextView(this).apply {
+        })
+        textGroup.addView(TextView(this).apply {
             text = subtitleText
             textSize = 10.5f
             setTextColor(Color.parseColor("#F0F6FC"))
-        }
-        val badge = TextView(this).apply {
+        })
+        textGroup.addView(TextView(this).apply {
             text = badgeText
             textSize = 9f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.parseColor("#CBD5E1"))
-        }
-        textGroup.addView(title)
-        textGroup.addView(subtitle)
-        textGroup.addView(badge)
+        })
         container.addView(textGroup)
 
         val params = WindowManager.LayoutParams(
@@ -462,27 +484,23 @@ class GameTurboOverlayService : Service() {
         }
     }
 
-    // ICON Pop Up Panel / Side Handle yang bisa digeser-geser & disimpan posisinya
     @SuppressLint("ClickableViewAccessibility")
     private fun showSideHandle() {
         if (sideHandleView != null) return
-
+        val theme = ThemePrefs.getAccentTheme(this)
         val (savedX, savedY) = OverlayPrefs.getHandlePosition(this, 4.dp(), 0)
 
         val handle = View(this).apply {
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#D900E5FF"))
+                setColor(Color.parseColor(theme.primaryHex))
                 cornerRadius = 6.dp().toFloat()
                 setStroke(1.dp(), Color.parseColor("#88FFFFFF"))
             }
         }
 
         val params = WindowManager.LayoutParams(
-            10.dp(),
-            60.dp(),
-            overlayLayoutType(),
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
-            PixelFormat.TRANSLUCENT
+            10.dp(), 60.dp(), overlayLayoutType(),
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.START or Gravity.CENTER_VERTICAL
             x = savedX
@@ -542,6 +560,7 @@ class GameTurboOverlayService : Service() {
 
     private fun showSidebarPanel() {
         if (sidebarPanelView != null) return
+        val theme = ThemePrefs.getAccentTheme(this)
         val tel = SystemUtils.getDeviceTelemetry(this)
         val currentTime = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
 
@@ -552,7 +571,7 @@ class GameTurboOverlayService : Service() {
             background = GradientDrawable().apply {
                 setColor(Color.parseColor("#E8111318"))
                 cornerRadius = 18.dp().toFloat()
-                setStroke(1.dp(), Color.parseColor("#4400E5FF"))
+                setStroke(1.dp(), Color.parseColor(theme.primaryHex))
             }
         }
 
@@ -607,7 +626,7 @@ class GameTurboOverlayService : Service() {
             setPadding(2.dp(), 0, 2.dp(), 6.dp())
         }
         headerRow.addView(TextView(this).apply {
-            text = "Gaming tools"
+            text = if (isBalancedMode) "Gaming • Hemat Daya" else "Gaming tools"
             textSize = 12f
             setTypeface(null, Typeface.BOLD)
             setTextColor(Color.WHITE)
@@ -654,7 +673,7 @@ class GameTurboOverlayService : Service() {
             gravity = Gravity.CENTER
             setPadding(8.dp(), 7.dp(), 8.dp(), 7.dp())
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#00E5FF"))
+                setColor(Color.parseColor(theme.primaryHex))
                 cornerRadius = 10.dp().toFloat()
             }
             setOnClickListener {

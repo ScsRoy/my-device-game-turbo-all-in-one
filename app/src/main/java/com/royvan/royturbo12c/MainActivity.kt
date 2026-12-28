@@ -30,8 +30,11 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.royvan.royturbo12c.service.GameTurboOverlayService
 import com.royvan.royturbo12c.ui.theme.*
 import com.royvan.royturbo12c.utils.PermissionUtils
+import com.royvan.royturbo12c.utils.ThemePrefs
+import com.royvan.royturbo12c.utils.TurboAccentTheme
 import com.royvan.royturbo12c.viewmodel.OtaStatus
 import com.royvan.royturbo12c.viewmodel.PerformanceMode
 import com.royvan.royturbo12c.viewmodel.TurboUiState
@@ -102,6 +105,12 @@ fun RoyTurboScreen(
 ) {
     val context = LocalContext.current
     var selectedTab by remember { mutableIntStateOf(0) }
+
+    // Terapkan tema aksen tersimpan saat aplikasi dibuka
+    LaunchedEffect(Unit) {
+        val theme = ThemePrefs.getAccentTheme(context)
+        setTurboAccentColor(Color(android.graphics.Color.parseColor(theme.primaryHex)))
+    }
 
     if (state.otaStatus == OtaStatus.UPDATE_AVAILABLE && state.otaInfo != null) {
         OtaUpdateDialog(
@@ -581,6 +590,14 @@ fun Redmi12CTweakTab(
         }
 
         item {
+            AccentThemeCard()
+        }
+
+        item {
+            LowBatteryGuardCard()
+        }
+
+        item {
             Card(
                 colors = CardDefaults.cardColors(containerColor = CardBg),
                 border = BorderStroke(1.dp, CardBorder),
@@ -644,6 +661,124 @@ fun PermissionStatusCard() {
                     PermissionUtils.openWriteSettings(context)
                     refreshKey++
                 }
+            )
+        }
+    }
+}
+
+@Composable
+fun AccentThemeCard() {
+    val context = LocalContext.current
+    var selected by remember { mutableStateOf(ThemePrefs.getAccentTheme(context)) }
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = CardBg),
+        border = BorderStroke(1.dp, CardBorder),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = "Tema Aksen",
+                color = TextPrimary,
+                fontWeight = FontWeight.Bold,
+                fontSize = 15.sp
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "Ubah warna aksen aplikasi & overlay Fan Turbo 3D.",
+                color = TextSecondary,
+                fontSize = 12.sp
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                TurboAccentTheme.entries.forEach { theme ->
+                    val isSelected = selected == theme
+                    val accent = Color(android.graphics.Color.parseColor(theme.primaryHex))
+                    FilterChip(
+                        selected = isSelected,
+                        onClick = {
+                            ThemePrefs.setAccentTheme(context, theme)
+                            selected = theme
+                            setTurboAccentColor(accent)
+                            if (Settings.canDrawOverlays(context)) {
+                                try {
+                                    context.startService(
+                                        Intent(context, GameTurboOverlayService::class.java).apply {
+                                            action = GameTurboOverlayService.ACTION_REFRESH_THEME
+                                        }
+                                    )
+                                } catch (_: Exception) {
+                                }
+                            }
+                        },
+                        label = {
+                            Text(
+                                text = theme.displayName,
+                                color = if (isSelected) Color.Black else TextPrimary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = accent,
+                            selectedLabelColor = Color.Black
+                        ),
+                        border = FilterChipDefaults.filterChipBorder(
+                            enabled = true,
+                            selected = isSelected,
+                            borderColor = if (isSelected) accent else CardBorder,
+                            selectedBorderColor = accent,
+                            borderWidth = 1.dp
+                        ),
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun LowBatteryGuardCard() {
+    val context = LocalContext.current
+    var enabled by remember { mutableStateOf(ThemePrefs.isLowBatteryGuardEnabled(context)) }
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = CardBg),
+        border = BorderStroke(1.dp, if (enabled) TurboCyan else CardBorder),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "Mode Hemat Daya Darurat",
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Saat baterai < 20%, auto-boost dijeda dan mode hemat daya diaktifkan.",
+                    color = TextSecondary,
+                    fontSize = 12.sp
+                )
+            }
+            Switch(
+                checked = enabled,
+                onCheckedChange = { value ->
+                    ThemePrefs.setLowBatteryGuardEnabled(context, value)
+                    enabled = value
+                },
+                colors = SwitchDefaults.colors(checkedThumbColor = TurboCyan)
             )
         }
     }

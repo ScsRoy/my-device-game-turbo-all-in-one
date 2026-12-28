@@ -1,6 +1,6 @@
 {
-  "versionCode": 11,
-  "versionName": "1.4.4",
-  "apkUrl": "https://github.com/ScsRoy/my-device-game-turbo-all-in-one/releases/download/v1.4.4/RoyTurbo12C-1.4.4.apk",
-  "changelog": "Sinkronisasi game kustom di overlay, toggle Mini HUD, icon pop-up panel bisa digeser, status izin cepat, dan nama game asli di statistik."
+  "versionCode": 12,
+  "versionName": "1.5.0",
+  "apkUrl": "https://github.com/ScsRoy/my-device-game-turbo-all-in-one/releases/download/v1.5.0/RoyTurbo12C-1.5.0.apk",
+  "changelog": "Tambah Pembersih Cache Media Game, Tema Aksen Kustom (Neon Cyan, Crimson, Gold), dan Mode Hemat Daya Darurat saat baterai < 20%."
 }

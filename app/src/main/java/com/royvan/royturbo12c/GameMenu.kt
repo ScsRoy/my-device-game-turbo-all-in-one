@@ -30,6 +30,7 @@ import androidx.core.graphics.drawable.toBitmap
 import com.royvan.royturbo12c.ui.theme.*
 import com.royvan.royturbo12c.service.GameTurboOverlayService
 import com.royvan.royturbo12c.utils.DndManager
+import com.royvan.royturbo12c.utils.GameCacheHelper
 import com.royvan.royturbo12c.utils.GameSpacePrefs
 import com.royvan.royturbo12c.utils.InstalledAppEntry
 import com.royvan.royturbo12c.utils.OverlayPrefs
@@ -262,6 +263,10 @@ fun GameMenuTab(
                     Toast.makeText(context, "Statistik direset", Toast.LENGTH_SHORT).show()
                 }
             )
+        }
+
+        item {
+            GameCacheCard()
         }
 
         item {
@@ -602,6 +607,78 @@ fun StatsSessionCard(
                             modifier = Modifier.fillMaxWidth()
                         )
                     }
+            }
+        }
+    }
+}
+
+@Composable
+fun GameCacheCard() {
+    val context = LocalContext.current
+    var refreshKey by remember { mutableIntStateOf(0) }
+    Card(
+        colors = CardDefaults.cardColors(containerColor = CardBg),
+        border = BorderStroke(1.dp, CardBorder),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = "Cache Media Game",
+                color = TextPrimary,
+                fontWeight = FontWeight.Bold,
+                fontSize = 15.sp
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "Buka Penyimpanan HP untuk membersihkan cache/media game, atau buka Info aplikasi game untuk Clear Cache manual.",
+                color = TextSecondary,
+                fontSize = 12.sp
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            OutlinedButton(
+                onClick = { GameCacheHelper.openDeviceStorageSettings(context) },
+                modifier = Modifier.fillMaxWidth(),
+                border = BorderStroke(1.dp, TurboCyan)
+            ) {
+                Icon(Icons.Default.Storage, contentDescription = null, tint = TurboCyan, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Buka Penyimpanan HP", color = TurboCyan, fontSize = 12.sp)
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            val games = remember(refreshKey) {
+                GameCacheHelper.getTrackedGameEntries(context)
+            }
+            if (games.isEmpty()) {
+                Text(
+                    text = "Belum ada game dipilih. Tekan \"+ Pilih Game\" untuk menambahkan.",
+                    color = TextSecondary,
+                    fontSize = 11.sp
+                )
+            } else {
+                games.forEach { entry ->
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        AppIconImage(packageName = entry.packageName, size = 28.dp)
+                        Spacer(modifier = Modifier.width(8.dp))
+                        Text(
+                            text = entry.appName,
+                            color = TextPrimary,
+                            fontSize = 12.sp,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f)
+                        )
+                        TextButton(onClick = {
+                            GameCacheHelper.openGameAppInfo(context, entry.packageName)
+                        }) {
+                            Text("Info / Cache", color = TurboCyan, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                        }
+                    }
+                }
             }
         }
     }
