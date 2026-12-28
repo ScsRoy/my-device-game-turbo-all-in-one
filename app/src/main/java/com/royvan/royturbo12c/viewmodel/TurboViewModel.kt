@@ -13,6 +13,7 @@ import com.royvan.royturbo12c.utils.DeviceTelemetry
 import com.royvan.royturbo12c.service.GameTurboOverlayService
 import com.royvan.royturbo12c.utils.GameSpacePrefs
 import com.royvan.royturbo12c.utils.OtaUpdateManager
+import com.royvan.royturbo12c.utils.StatsPrefs
 import com.royvan.royturbo12c.utils.SystemUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -104,6 +105,7 @@ class TurboViewModel(application: Application) : AndroidViewModel(application) {
             appendLog("Bersihkan RAM & cache dimulai...")
             val (killedCount, freedMb) = SystemUtils.boostRamStandard(context)
             val appCacheMb = SystemUtils.clearAppOwnCache(context)
+            StatsPrefs.recordBoostSession(context, freedMb)
             appendLog("RAM dibersihkan: $killedCount proses dihentikan, +${freedMb}MB RAM bebas, ${appCacheMb}MB cache dihapus.")
             val updatedTel = SystemUtils.getDeviceTelemetry(context)
             _uiState.update { it.copy(isBoosting = false, telemetry = updatedTel) }
@@ -120,6 +122,7 @@ class TurboViewModel(application: Application) : AndroidViewModel(application) {
             val (killedCount, freedMb) = SystemUtils.boostRamStandard(context)
             val appCacheMb = SystemUtils.clearAppOwnCache(context)
             System.gc()
+            StatsPrefs.recordBoostSession(context, freedMb)
             appendLog("Boost Mode aktif: $killedCount proses dibersihkan, +${freedMb}MB RAM bebas, ${appCacheMb}MB cache dihapus. Prioritas performa gaming.")
             val updatedTel = SystemUtils.getDeviceTelemetry(context)
             _uiState.update { it.copy(isBoosting = false, telemetry = updatedTel) }
@@ -134,6 +137,7 @@ class TurboViewModel(application: Application) : AndroidViewModel(application) {
             val context = getApplication<Application>()
             appendLog("Bersihkan semua aplikasi latar belakang...")
             val (clearedCount, freedMb) = SystemUtils.clearAllBackgroundApps(context)
+            StatsPrefs.recordBoostSession(context, freedMb)
             appendLog("Selesai: $clearedCount aplikasi latar dihentikan, +${freedMb}MB RAM dibebaskan.")
             val updatedTel = SystemUtils.getDeviceTelemetry(context)
             _uiState.update { it.copy(isBoosting = false, telemetry = updatedTel) }
@@ -161,6 +165,7 @@ class TurboViewModel(application: Application) : AndroidViewModel(application) {
                 PerformanceMode.EXTREME_GAMING -> {
                     appendLog("Membersihkan semua aplikasi latar sebelum sesi game...")
                     val (cleared, freedMb) = SystemUtils.clearAllBackgroundApps(context)
+                    StatsPrefs.recordBoostSession(context, freedMb)
                     SystemUtils.clearAppOwnCache(context)
                     appendLog("Gaming Extreme: $cleared aplikasi latar dihentikan, +${freedMb}MB RAM bebas. Siap bermain!")
                 }
@@ -306,6 +311,7 @@ class TurboViewModel(application: Application) : AndroidViewModel(application) {
         val (cleared, freedMb) = SystemUtils.clearAllBackgroundApps(context, excludePackage = targetPkg)
         SystemUtils.clearAppOwnCache(context)
         System.gc()
+        StatsPrefs.recordBoostSession(context, freedMb)
         if (_uiState.value.activeMode != PerformanceMode.TURBO &&
             _uiState.value.activeMode != PerformanceMode.EXTREME_GAMING
         ) {

@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import android.widget.Toast
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -26,8 +27,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
 import com.royvan.royturbo12c.ui.theme.*
+import com.royvan.royturbo12c.utils.DndManager
 import com.royvan.royturbo12c.utils.GameSpacePrefs
 import com.royvan.royturbo12c.utils.InstalledAppEntry
+import com.royvan.royturbo12c.utils.StatsPrefs
 import com.royvan.royturbo12c.viewmodel.TurboUiState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -181,7 +184,13 @@ fun GameMenuTab(
 ) {
     val context = LocalContext.current
     var showPicker by remember { mutableStateOf(false) }
+    var statsRefresh by remember { mutableIntStateOf(0) }
     val tel = state.telemetry
+
+    // Statistik sesi dimuat ulang setiap boost selesai atau manual refresh
+    val stats = remember(statsRefresh, state.isBoosting) {
+        StatsPrefs.getSnapshot(context)
+    }
 
     val gameList = remember(state.gamePackages, state.userApps) {
         state.gamePackages.mapNotNull { pkg ->
@@ -231,6 +240,21 @@ fun GameMenuTab(
                     Text("Pilih Game", color = TurboCyan, fontWeight = FontWeight.Bold)
                 }
             }
+        }
+
+        item {
+            DndAutoModeCard()
+        }
+
+        item {
+            StatsSessionCard(
+                stats = stats,
+                onReset = {
+                    StatsPrefs.resetAll(context)
+                    statsRefresh++
+                    Toast.makeText(context, "Statistik direset", Toast.LENGTH_SHORT).show()
+                }
+            )
         }
 
         item {
@@ -384,6 +408,169 @@ fun GameMenuTab(
             selected = state.gamePackages,
             onToggle = onToggleGame,
             onDismiss = { showPicker = false }
+        )
+    }
+}
+
+@Composable
+fun DndAutoModeCard() {
+    val context = LocalContext.current
+    var autoDnd by remember { mutableStateOf(DndManager.isAutoDndEnabled(context)) }
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = CardBg),
+        border = BorderStroke(1.dp, if (autoDnd) TurboCyan else CardBorder),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Mode DND Otomatis",
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Aktifkan Jangan Ganggu (prioritas) saat masuk game dan pulihkan saat keluar.",
+                        color = TextSecondary,
+                        fontSize = 12.sp
+                    )
+                }
+                Switch(
+                    checked = autoDnd,
+                    onCheckedChange = { enabled ->
+                        if (enabled) {
+                            if (DndManager.hasPolicyPermission(context)) {
+                                DndManager.setAutoDndEnabled(context, true)
+                                autoDnd = true
+                            } else {
+                                Toast.makeText(
+                                    context,
+                                    "Aktifkan izin Jangan Ganggu untuk RoyTurbo 12C",
+                                    Toast.LENGTH_SHORT
+                                ).show()
+                                DndManager.openPolicySettings(context)
+                            }
+                        } else {
+                            DndManager.setAutoDndEnabled(context, false)
+                            autoDnd = false
+                        }
+                    },
+                    colors = SwitchDefaults.colors(checkedThumbColor = TurboCyan)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun StatsSessionCard(
+    stats: com.royvan.royturbo12c.utils.TurboStatsSnapshot,
+    onReset: () -> Unit
+) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = CardBg),
+        border = BorderStroke(1.dp, CardBorder),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Statistik & Riwayat Sesi",
+                    color = TextPrimary,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 15.sp
+                )
+                TextButton(onClick = onReset) {
+                    Text("Reset Statistik", color = TurboOrange, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                StatsMetricBox(
+                    modifier = Modifier.weight(1f),
+                    title = "Sesi Minggu Ini",
+                    value = "${stats.sessionsThisWeek}"
+                )
+                StatsMetricBox(
+                    modifier = Modifier.weight(1f),
+                    title = "Total RAM Bebas",
+                    value = "${stats.totalFreedMb} MB"
+                )
+                StatsMetricBox(
+                    modifier = Modifier.weight(1f),
+                    title = "Rata-rata Boost",
+                    value = "${stats.avgFreedMb} MB"
+                )
+            }
+            if (stats.peakTempByGame.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = "Suhu Puncak per Game",
+                    color = TextSecondary,
+                    fontSize = 11.sp,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                stats.peakTempByGame.entries
+                    .sortedByDescending { it.value }
+                    .forEach { (pkg, temp) ->
+                        Text(
+                            text = "$pkg: ${String.format(java.util.Locale.US, "%.1f", temp)}°C",
+                            color = TurboCyan,
+                            fontSize = 11.sp,
+                            textAlign = TextAlign.Center,
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    }
+            }
+        }
+    }
+}
+
+@Composable
+fun StatsMetricBox(modifier: Modifier, title: String, value: String) {
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(Color(0xFF0A0D12))
+            .padding(10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        Text(
+            text = value,
+            color = TurboCyan,
+            fontWeight = FontWeight.Bold,
+            fontSize = 15.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Text(
+            text = title,
+            color = TextSecondary,
+            fontSize = 10.sp,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth()
         )
     }
 }
