@@ -1,6 +1,6 @@
 {
-  "versionCode": 4,
-  "versionName": "1.2.11",
-  "apkUrl": "https://github.com/ScsRoy/my-device-game-turbo-all-in-one/releases/download/v1.2.11/RoyTurbo12C-1.2.11.apk",
-  "changelog": "Gaming Tools overlay UI v2: panel gaming tools melayang yang diperbarui, auto-optimize & Fan Turbo, quick pop-up apps."
+  "versionCode": 5,
+  "versionName": "1.2.12",
+  "apkUrl": "https://github.com/ScsRoy/my-device-game-turbo-all-in-one/releases/download/v1.2.12/RoyTurbo12C-1.2.12.apk",
+  "changelog": "Freeform launcher dioptimalkan untuk HyperOS: enable_freeform_support global, windowingMode 5 + multiple task via Shizuku, fallback setLaunchBounds 52%x68% + MIUI freeform extras."
 }

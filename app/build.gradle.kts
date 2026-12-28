@@ -11,8 +11,8 @@ android {
         applicationId = "com.royvan.royturbo12c"
         minSdk = 28
         targetSdk = 34
-        versionCode = 4
-        versionName = "1.2.11"
+        versionCode = 5
+        versionName = "1.2.12"
 
         vectorDrawables {
             useSupportLibrary = true
