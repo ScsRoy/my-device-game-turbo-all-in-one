@@ -1,8 +1,8 @@
 package com.royvan.royturbo12c.utils
 
 import android.content.Context
+import android.content.Intent
 import android.content.pm.ApplicationInfo
-import android.content.pm.PackageManager
 
 data class InstalledAppEntry(
     val packageName: String,
@@ -56,19 +56,29 @@ object GameSpacePrefs {
         saveGamePackages(context, current)
     }
 
-    /** Daftar semua aplikasi terinstal (non-sistem & sistem) untuk dialog pemilih game. */
-    fun getInstalledUserApps(context: Context, includeSystem: Boolean = false): List<InstalledAppEntry> {
+    /**
+     * Daftar aplikasi yang punya launcher (bisa dibuka dari layar utama).
+     * Hanya aplikasi itu sendiri yang dikecualikan.
+     */
+    fun getInstalledUserApps(context: Context, includeSystem: Boolean = true): List<InstalledAppEntry> {
         val pm = context.packageManager
-        return pm.getInstalledApplications(PackageManager.GET_META_DATA)
-            .filter {
-                it.packageName != context.packageName &&
-                    (includeSystem || (it.flags and ApplicationInfo.FLAG_SYSTEM) == 0)
-            }
-            .map {
+        val launcherIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+        return pm.queryIntentActivities(launcherIntent, 0)
+            .map { it.activityInfo.packageName }
+            .distinct()
+            .filter { it != context.packageName }
+            .mapNotNull { pkg ->
+                val appInfo = try {
+                    pm.getApplicationInfo(pkg, 0)
+                } catch (e: Exception) {
+                    return@mapNotNull null
+                }
+                val isSystem = (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+                if (!includeSystem && isSystem) return@mapNotNull null
                 InstalledAppEntry(
-                    packageName = it.packageName,
-                    appName = pm.getApplicationLabel(it).toString(),
-                    isSystemApp = (it.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+                    packageName = pkg,
+                    appName = pm.getApplicationLabel(appInfo).toString(),
+                    isSystemApp = isSystem
                 )
             }
             .sortedBy { it.appName.lowercase() }

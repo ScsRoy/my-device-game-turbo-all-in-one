@@ -26,8 +26,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
 import com.royvan.royturbo12c.ui.theme.*
-import com.royvan.royturbo12c.utils.AppRamInfo
+import com.royvan.royturbo12c.utils.GameSpacePrefs
+import com.royvan.royturbo12c.utils.InstalledAppEntry
 import com.royvan.royturbo12c.viewmodel.TurboUiState
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @Composable
 fun AppIconImage(packageName: String, size: androidx.compose.ui.unit.Dp = 36.dp) {
@@ -66,12 +69,21 @@ fun AppIconImage(packageName: String, size: androidx.compose.ui.unit.Dp = 36.dp)
 
 @Composable
 fun GamePickerDialog(
-    installedApps: List<AppRamInfo>,
     selected: Set<String>,
     onToggle: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
+    val context = LocalContext.current
     var query by remember { mutableStateOf("") }
+    var installedApps by remember { mutableStateOf<List<InstalledAppEntry>>(emptyList()) }
+
+    // Muat ulang daftar aplikasi setiap kali dialog dibuka
+    LaunchedEffect(Unit) {
+        installedApps = withContext(Dispatchers.IO) {
+            GameSpacePrefs.getInstalledUserApps(context)
+        }
+    }
+
     val filtered = remember(query, installedApps) {
         if (query.isBlank()) installedApps
         else installedApps.filter {
@@ -100,6 +112,13 @@ fun GamePickerDialog(
                     )
                 )
                 Spacer(modifier = Modifier.height(8.dp))
+                if (installedApps.isEmpty()) {
+                    Text(
+                        text = "Memuat daftar aplikasi...",
+                        color = TextSecondary,
+                        fontSize = 12.sp
+                    )
+                }
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -362,7 +381,6 @@ fun GameMenuTab(
 
     if (showPicker) {
         GamePickerDialog(
-            installedApps = state.userApps,
             selected = state.gamePackages,
             onToggle = onToggleGame,
             onDismiss = { showPicker = false }
