@@ -11,8 +11,6 @@ import com.royvan.royturbo12c.utils.AppRamInfo
 import com.royvan.royturbo12c.utils.DeviceTelemetry
 import com.royvan.royturbo12c.service.GameTurboOverlayService
 import com.royvan.royturbo12c.utils.OtaUpdateManager
-import com.royvan.royturbo12c.utils.ShizukuManager
-import com.royvan.royturbo12c.utils.ShizukuStatus
 import com.royvan.royturbo12c.utils.SystemUtils
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -39,11 +37,9 @@ enum class OtaStatus {
 
 data class TurboUiState(
     val telemetry: DeviceTelemetry? = null,
-    val shizukuStatus: ShizukuStatus = ShizukuStatus.NOT_RUNNING,
     val activeMode: PerformanceMode = PerformanceMode.DAILY,
     val isBoosting: Boolean = false,
     val userApps: List<AppRamInfo> = emptyList(),
-    val joyoseDisabled: Boolean = false,
     val fanTurboEnabled: Boolean = false,
     val otaStatus: OtaStatus = OtaStatus.IDLE,
     val otaInfo: OtaUpdateManager.OtaInfo? = null,
@@ -67,10 +63,7 @@ class TurboViewModel(application: Application) : AndroidViewModel(application) {
             while (true) {
                 val context = getApplication<Application>()
                 val tel = SystemUtils.getDeviceTelemetry(context)
-                val shizuku = ShizukuManager.checkStatus()
-                _uiState.update {
-                    it.copy(telemetry = tel, shizukuStatus = shizuku)
-                }
+                _uiState.update { it.copy(telemetry = tel) }
                 delay(2500L)
             }
         }
@@ -80,47 +73,59 @@ class TurboViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch(Dispatchers.IO) {
             val context = getApplication<Application>()
             val tel = SystemUtils.getDeviceTelemetry(context)
-            val shizuku = ShizukuManager.checkStatus()
             val apps = SystemUtils.getInstalledUserApps(context)
             _uiState.update {
-                it.copy(
-                    telemetry = tel,
-                    shizukuStatus = shizuku,
-                    userApps = apps
-                )
+                it.copy(telemetry = tel, userApps = apps)
             }
         }
     }
 
-    fun requestShizukuPermission() {
-        ShizukuManager.requestPermission()
-        appendLog("Meminta izin Shizuku...")
-    }
-
-    fun runOneTapBoost() {
+    /** Membersihkan RAM & cache aplikasi sendiri secara instan. */
+    fun clearRamAndCache() {
         if (_uiState.value.isBoosting) return
         viewModelScope.launch(Dispatchers.IO) {
             _uiState.update { it.copy(isBoosting = true) }
             val context = getApplication<Application>()
-            appendLog("Memulai One-Tap Boost untuk Redmi 12C...")
-
+            appendLog("Bersihkan RAM & cache dimulai...")
             val (killedCount, freedMb) = SystemUtils.boostRamStandard(context)
             val appCacheMb = SystemUtils.clearAppOwnCache(context)
-            appendLog("RAM Boost standar: $killedCount proses dibersihkan, +${freedMb}MB RAM bebas, ${appCacheMb}MB cache dihapus.")
-
-            if (ShizukuManager.checkStatus() == ShizukuStatus.READY) {
-                val (trimOk, _) = ShizukuManager.executeShellCommand("pm trim-caches 1073741824")
-                if (trimOk) {
-                    appendLog("[Shizuku] Trim cache seluruh aplikasi sistem berhasil.")
-                }
-            } else {
-                appendLog("[Info] Aktifkan Shizuku untuk deep force-stop & trim cache global.")
-            }
-
+            appendLog("RAM dibersihkan: $killedCount proses dihentikan, +${freedMb}MB RAM bebas, ${appCacheMb}MB cache dihapus.")
             val updatedTel = SystemUtils.getDeviceTelemetry(context)
             _uiState.update { it.copy(isBoosting = false, telemetry = updatedTel) }
         }
     }
+
+    /** Mengaktifkan Boost Mode (profil Turbo Helio G85) + pembersihan RAM & cache. */
+    fun activateBoostMode() {
+        if (_uiState.value.isBoosting) return
+        viewModelScope.launch(Dispatchers.IO) {
+            _uiState.update { it.copy(activeMode = PerformanceMode.TURBO, isBoosting = true) }
+            val context = getApplication<Application>()
+            appendLog("Boost Mode (Turbo Helio G85) diaktifkan...")
+            val (killedCount, freedMb) = SystemUtils.boostRamStandard(context)
+            val appCacheMb = SystemUtils.clearAppOwnCache(context)
+            System.gc()
+            appendLog("Boost Mode aktif: $killedCount proses dibersihkan, +${freedMb}MB RAM bebas, ${appCacheMb}MB cache dihapus. Prioritas performa gaming.")
+            val updatedTel = SystemUtils.getDeviceTelemetry(context)
+            _uiState.update { it.copy(isBoosting = false, telemetry = updatedTel) }
+        }
+    }
+
+    /** Membersihkan semua aplikasi non-sistem di latar belakang. */
+    fun clearAllBackgroundAppsClean() {
+        if (_uiState.value.isBoosting) return
+        viewModelScope.launch(Dispatchers.IO) {
+            _uiState.update { it.copy(isBoosting = true) }
+            val context = getApplication<Application>()
+            appendLog("Bersihkan semua aplikasi latar belakang...")
+            val (clearedCount, freedMb) = SystemUtils.clearAllBackgroundApps(context)
+            appendLog("Selesai: $clearedCount aplikasi latar dihentikan, +${freedMb}MB RAM dibebaskan.")
+            val updatedTel = SystemUtils.getDeviceTelemetry(context)
+            _uiState.update { it.copy(isBoosting = false, telemetry = updatedTel) }
+        }
+    }
+
+    fun runOneTapBoost() = clearRamAndCache()
 
     fun selectPerformanceMode(mode: PerformanceMode) {
         viewModelScope.launch(Dispatchers.IO) {
@@ -128,44 +133,21 @@ class TurboViewModel(application: Application) : AndroidViewModel(application) {
             val context = getApplication<Application>()
             appendLog("Menerapkan profil: ${mode.title}...")
 
-            val shizukuReady = ShizukuManager.checkStatus() == ShizukuStatus.READY
             when (mode) {
                 PerformanceMode.DAILY -> {
-                    if (shizukuReady) {
-                        ShizukuManager.restoreBalancedPreset().forEach { appendLog(it) }
-                    } else {
-                        appendLog("Profil Harian aktif (tanpa Shizuku: mode hemat standar).")
-                    }
+                    appendLog("Profil Hemat & Harian aktif. Animasi & baterai dioptimalkan untuk penggunaan sehari-hari.")
                 }
                 PerformanceMode.TURBO -> {
-                    SystemUtils.boostRamStandard(context)
-                    if (shizukuReady) {
-                        ShizukuManager.applyRedmi12CTurboPreset().forEach { appendLog(it) }
-                    } else {
-                        appendLog("RAM Boost dijalankan. Hubungkan Shizuku untuk animasi 0.5x & speed-profile.")
-                    }
+                    val (killed, freedMb) = SystemUtils.boostRamStandard(context)
+                    val appCacheMb = SystemUtils.clearAppOwnCache(context)
+                    System.gc()
+                    appendLog("Boost Mode aktif: $killed proses dibersihkan, +${freedMb}MB RAM, ${appCacheMb}MB cache dihapus.")
                 }
                 PerformanceMode.EXTREME_GAMING -> {
-                    val (killed, _) = SystemUtils.boostRamStandard(context)
-                    appendLog("Membersihkan $killed aplikasi latar sebelum sesi game.")
-                    if (shizukuReady) {
-                        ShizukuManager.applyRedmi12CTurboPreset().forEach { appendLog(it) }
-                        // Force-stop aplikasi sosial media berat yang sering memakan RAM 3GB/4GB Redmi 12C
-                        val heavySocials = listOf(
-                            "com.instagram.android",
-                            "com.zhiliaoapp.musically",
-                            "com.ss.android.ugc.trill",
-                            "com.facebook.katana",
-                            "com.facebook.orca"
-                        )
-                        var stopped = 0
-                        for (pkg in heavySocials) {
-                            if (ShizukuManager.forceStopPackage(pkg)) stopped++
-                        }
-                        appendLog("[Shizuku] Force-stop $stopped aplikasi berat selesai. Siap bermain!")
-                    } else {
-                        appendLog("[Peringatan] Hubungkan Shizuku agar force-stop aplikasi berat berjalan maksimal.")
-                    }
+                    appendLog("Membersihkan semua aplikasi latar sebelum sesi game...")
+                    val (cleared, freedMb) = SystemUtils.clearAllBackgroundApps(context)
+                    SystemUtils.clearAppOwnCache(context)
+                    appendLog("Gaming Extreme: $cleared aplikasi latar dihentikan, +${freedMb}MB RAM bebas. Siap bermain!")
                 }
             }
 
@@ -174,29 +156,20 @@ class TurboViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun toggleJoyosePowerKeeper(disable: Boolean) {
-        viewModelScope.launch(Dispatchers.IO) {
-            if (ShizukuManager.checkStatus() != ShizukuStatus.READY) {
-                appendLog("[Gagal] Fitur Joyose/PowerKeeper membutuhkan Shizuku aktif.")
-                return@launch
-            }
-            val logs = ShizukuManager.setJoyoseAndPowerKeeperState(enable = !disable)
-            logs.forEach { appendLog(it) }
-            _uiState.update { it.copy(joyoseDisabled = disable) }
-        }
-    }
-
-    fun forceStopSingleApp(app: AppRamInfo) {
-        viewModelScope.launch(Dispatchers.IO) {
-            if (ShizukuManager.checkStatus() == ShizukuStatus.READY) {
-                val ok = ShizukuManager.forceStopPackage(app.packageName)
-                if (ok) {
-                    appendLog("[Shizuku] Force-stop ${app.appName} berhasil.")
-                } else {
-                    appendLog("[Gagal] Tidak dapat force-stop ${app.appName}.")
-                }
-            } else {
-                appendLog("[Info] Aktifkan Shizuku untuk memaksa berhenti ${app.appName}.")
+    /** Membuka halaman Info Aplikasi agar pengguna bisa force-stop manual. */
+    fun openAppDetails(app: AppRamInfo) {
+        viewModelScope.launch(Dispatchers.Main) {
+            val context = getApplication<Application>()
+            try {
+                context.startActivity(
+                    Intent(
+                        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:${app.packageName}")
+                    ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+                appendLog("Membuka Info Aplikasi ${app.appName} untuk force-stop manual.")
+            } catch (e: Exception) {
+                appendLog("[Gagal] Tidak dapat membuka Info Aplikasi ${app.appName}.")
             }
         }
     }

@@ -8,7 +8,7 @@
     android:paddingEnd="16dp"
     android:paddingBottom="10dp">
 
-    <!-- Force-Stop Queue Card (No Root / No Shizuku) -->
+    <!-- Force-Stop Queue Card (No Root) -->
     <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"

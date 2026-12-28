@@ -1,7 +1,6 @@
 package com.royvan.royturbo12c
 
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
@@ -31,32 +30,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.royvan.royturbo12c.ui.theme.*
-import com.royvan.royturbo12c.utils.ShizukuManager
-import com.royvan.royturbo12c.utils.ShizukuStatus
 import com.royvan.royturbo12c.viewmodel.OtaStatus
 import com.royvan.royturbo12c.viewmodel.PerformanceMode
 import com.royvan.royturbo12c.viewmodel.TurboUiState
 import com.royvan.royturbo12c.viewmodel.TurboViewModel
-import rikka.shizuku.Shizuku
 import java.util.Locale
 
 class MainActivity : ComponentActivity() {
 
     private val viewModel: TurboViewModel by viewModels()
 
-    private val shizukuPermissionListener = Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
-        if (requestCode == ShizukuManager.SHIZUKU_REQUEST_CODE && grantResult == PackageManager.PERMISSION_GRANTED) {
-            viewModel.refreshAll()
-        }
-    }
-
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        try {
-            Shizuku.addRequestPermissionResultListener(shizukuPermissionListener)
-        } catch (_: Exception) {
-        }
-
         setContent {
             RoyTurbo12CTheme {
                 val state by viewModel.uiState.collectAsState()
@@ -68,10 +53,11 @@ class MainActivity : ComponentActivity() {
                         state = state,
                         onBoostClick = { viewModel.runOneTapBoost() },
                         onSelectMode = { viewModel.selectPerformanceMode(it) },
-                        onRequestShizuku = { viewModel.requestShizukuPermission() },
-                        onToggleJoyose = { viewModel.toggleJoyosePowerKeeper(it) },
+                        onClearRam = { viewModel.clearRamAndCache() },
+                        onActivateBoostMode = { viewModel.activateBoostMode() },
+                        onClearBackgroundApps = { viewModel.clearAllBackgroundAppsClean() },
                         onToggleFanTurbo = { viewModel.setFanTurboEnabled(it) },
-                        onForceStopApp = { viewModel.forceStopSingleApp(it) },
+                        onOpenAppDetails = { viewModel.openAppDetails(it) },
                         onRefresh = { viewModel.refreshAll() },
                         onCheckOta = { viewModel.checkOtaUpdate() },
                         onDownloadInstallOta = { viewModel.downloadAndInstallOta() },
@@ -86,14 +72,6 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         viewModel.refreshAll()
     }
-
-    override fun onDestroy() {
-        super.onDestroy()
-        try {
-            Shizuku.removeRequestPermissionResultListener(shizukuPermissionListener)
-        } catch (_: Exception) {
-        }
-    }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -102,10 +80,11 @@ fun RoyTurboScreen(
     state: TurboUiState,
     onBoostClick: () -> Unit,
     onSelectMode: (PerformanceMode) -> Unit,
-    onRequestShizuku: () -> Unit,
-    onToggleJoyose: (Boolean) -> Unit,
+    onClearRam: () -> Unit,
+    onActivateBoostMode: () -> Unit,
+    onClearBackgroundApps: () -> Unit,
     onToggleFanTurbo: (Boolean) -> Unit,
-    onForceStopApp: (com.royvan.royturbo12c.utils.AppRamInfo) -> Unit,
+    onOpenAppDetails: (com.royvan.royturbo12c.utils.AppRamInfo) -> Unit,
     onRefresh: () -> Unit,
     onCheckOta: () -> Unit,
     onDownloadInstallOta: () -> Unit,
@@ -198,13 +177,14 @@ fun RoyTurboScreen(
                 state = state,
                 onBoostClick = onBoostClick,
                 onSelectMode = onSelectMode,
-                onRequestShizuku = onRequestShizuku,
+                onClearRam = onClearRam,
+                onActivateBoostMode = onActivateBoostMode,
+                onClearBackgroundApps = onClearBackgroundApps,
                 onCheckOta = onCheckOta
             )
             1 -> Redmi12CTweakTab(
                 modifier = Modifier.padding(padding),
                 state = state,
-                onToggleJoyose = onToggleJoyose,
                 onToggleFanTurbo = onToggleFanTurbo,
                 onOpenDevOptions = {
                     try {
@@ -217,7 +197,7 @@ fun RoyTurboScreen(
             2 -> AppFreezeTab(
                 modifier = Modifier.padding(padding),
                 state = state,
-                onForceStopApp = onForceStopApp
+                onOpenAppDetails = onOpenAppDetails
             )
         }
     }
@@ -229,7 +209,9 @@ fun DashboardTab(
     state: TurboUiState,
     onBoostClick: () -> Unit,
     onSelectMode: (PerformanceMode) -> Unit,
-    onRequestShizuku: () -> Unit,
+    onClearRam: () -> Unit,
+    onActivateBoostMode: () -> Unit,
+    onClearBackgroundApps: () -> Unit,
     onCheckOta: () -> Unit
 ) {
     val tel = state.telemetry
@@ -240,9 +222,14 @@ fun DashboardTab(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         contentPadding = PaddingValues(vertical = 12.dp)
     ) {
-        // Status Shizuku Banner
+        // Menu Aksi Cepat: Bersihkan RAM, Boost Mode, Bersihkan Apps Latar
         item {
-            ShizukuStatusCard(status = state.shizukuStatus, onRequestShizuku = onRequestShizuku)
+            QuickActionsCard(
+                state = state,
+                onClearRam = onClearRam,
+                onActivateBoostMode = onActivateBoostMode,
+                onClearBackgroundApps = onClearBackgroundApps
+            )
         }
 
         // Kartu RAM & One-Tap Boost
@@ -396,48 +383,104 @@ fun DashboardTab(
 }
 
 @Composable
-fun ShizukuStatusCard(status: ShizukuStatus, onRequestShizuku: () -> Unit) {
-    val (bg, border, title, subtitle) = when (status) {
-        ShizukuStatus.READY -> listOf(
-            Color(0xFF0F291E), TurboGreen,
-            "Shizuku Terhubung (Mode Penuh)",
-            "Kontrol animasi 0.5x, trim cache global, & Joyose limiter aktif."
-        )
-        ShizukuStatus.PERMISSION_REQUIRED -> listOf(
-            Color(0xFF2B1E10), TurboOrange,
-            "Izin Shizuku Diperlukan",
-            "Ketuk untuk memberikan akses Shizuku ke RoyTurbo 12C."
-        )
-        ShizukuStatus.NOT_RUNNING -> listOf(
-            CardBg, CardBorder,
-            "Mode Standar (Shizuku Tidak Aktif)",
-            "Jalankan layanan Shizuku via Wireless Debugging untuk fitur penuh."
-        )
-    }
-
+fun QuickActionsCard(
+    state: TurboUiState,
+    onClearRam: () -> Unit,
+    onActivateBoostMode: () -> Unit,
+    onClearBackgroundApps: () -> Unit
+) {
+    val tel = state.telemetry
     Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(enabled = status == ShizukuStatus.PERMISSION_REQUIRED) { onRequestShizuku() },
-        colors = CardDefaults.cardColors(containerColor = bg as Color),
-        border = BorderStroke(1.dp, border as Color),
-        shape = RoundedCornerShape(14.dp)
+        colors = CardDefaults.cardColors(containerColor = CardBg),
+        border = BorderStroke(1.dp, CardBorder),
+        shape = RoundedCornerShape(16.dp)
     ) {
-        Row(
-            modifier = Modifier.padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Box(
-                modifier = Modifier
-                    .size(10.dp)
-                    .clip(CircleShape)
-                    .background(border)
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = "Menu Aksi Cepat",
+                color = TextPrimary,
+                fontWeight = FontWeight.Bold,
+                fontSize = 15.sp
             )
-            Spacer(modifier = Modifier.width(12.dp))
-            Column {
-                Text(title as String, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-                Text(subtitle as String, color = TextSecondary, fontSize = 11.sp)
+            Text(
+                text = "RAM tersedia: ${tel?.availRamMb ?: "--"} MB",
+                color = TurboCyan,
+                fontSize = 12.sp
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                QuickActionButton(
+                    modifier = Modifier.weight(1f),
+                    title = "Bersihkan RAM",
+                    subtitle = "RAM & cache",
+                    icon = Icons.Default.Memory,
+                    enabled = !state.isBoosting,
+                    onClick = onClearRam
+                )
+                QuickActionButton(
+                    modifier = Modifier.weight(1f),
+                    title = "Boost Mode",
+                    subtitle = "Turbo G85",
+                    icon = Icons.Default.RocketLaunch,
+                    enabled = !state.isBoosting,
+                    highlight = state.activeMode == PerformanceMode.TURBO,
+                    onClick = onActivateBoostMode
+                )
             }
+            Spacer(modifier = Modifier.height(8.dp))
+            QuickActionButton(
+                modifier = Modifier.fillMaxWidth(),
+                title = "Bersihkan Apps Latar",
+                subtitle = "Hentikan semua proses background non-sistem",
+                icon = Icons.Default.DeleteSweep,
+                enabled = !state.isBoosting,
+                onClick = onClearBackgroundApps
+            )
+            if (state.isBoosting) {
+                Spacer(modifier = Modifier.height(8.dp))
+                LinearProgressIndicator(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(6.dp)
+                        .clip(CircleShape),
+                    color = TurboCyan,
+                    trackColor = DarkBg
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun QuickActionButton(
+    modifier: Modifier,
+    title: String,
+    subtitle: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    enabled: Boolean,
+    highlight: Boolean = false,
+    onClick: () -> Unit
+) {
+    Card(
+        modifier = modifier.clickable(enabled = enabled, onClick = onClick),
+        colors = CardDefaults.cardColors(
+            containerColor = if (highlight) Color(0xFF132634) else CardBg
+        ),
+        border = BorderStroke(1.dp, if (highlight) TurboCyan else CardBorder),
+        shape = RoundedCornerShape(12.dp)
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Icon(icon, contentDescription = null, tint = TurboCyan, modifier = Modifier.size(22.dp))
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(title, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            Text(subtitle, color = TextSecondary, fontSize = 10.sp)
         }
     }
 }
@@ -469,7 +512,6 @@ fun MetricMiniCard(
 fun Redmi12CTweakTab(
     modifier: Modifier,
     state: TurboUiState,
-    onToggleJoyose: (Boolean) -> Unit,
     onToggleFanTurbo: (Boolean) -> Unit,
     onOpenDevOptions: () -> Unit
 ) {
@@ -480,42 +522,6 @@ fun Redmi12CTweakTab(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item {
-            Card(
-                colors = CardDefaults.cardColors(containerColor = CardBg),
-                border = BorderStroke(1.dp, CardBorder),
-                shape = RoundedCornerShape(16.dp)
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    Text(
-                        text = "Kontrol Pembatas Performa Xiaomi",
-                        color = TextPrimary,
-                        fontWeight = FontWeight.Bold,
-                        fontSize = 16.sp
-                    )
-                    Spacer(modifier = Modifier.height(6.dp))
-                    Text(
-                        text = "Menonaktifkan sementara com.xiaomi.joyose & com.miui.powerkeeper mencegah penurunan FPS agresif saat bermain game di Redmi 12C. Pantau suhu baterai agar tetap di bawah 42°C.",
-                        color = TextSecondary,
-                        fontSize = 12.sp
-                    )
-                    Spacer(modifier = Modifier.height(12.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text("Bypass Joyose & PowerKeeper", color = TextPrimary, fontSize = 14.sp)
-                        Switch(
-                            checked = state.joyoseDisabled,
-                            onCheckedChange = onToggleJoyose,
-                            colors = SwitchDefaults.colors(checkedThumbColor = TurboCyan)
-                        )
-                    }
-                }
-            }
-        }
-
         item {
             FanTurboOverlayCard(
                 enabled = state.fanTurboEnabled,
@@ -781,7 +787,7 @@ fun FanTurboOverlayCard(
 fun AppFreezeTab(
     modifier: Modifier,
     state: TurboUiState,
-    onForceStopApp: (com.royvan.royturbo12c.utils.AppRamInfo) -> Unit
+    onOpenAppDetails: (com.royvan.royturbo12c.utils.AppRamInfo) -> Unit
 ) {
     LazyColumn(
         modifier = modifier
@@ -798,7 +804,7 @@ fun AppFreezeTab(
                 fontSize = 16.sp
             )
             Text(
-                text = "Ketuk Stop untuk menghentikan proses latar belakang secara paksa (memerlukan Shizuku).",
+                text = "Ketuk Info untuk membuka halaman aplikasi. Gunakan 'Force stop' manual jika aplikasi membandel.",
                 color = TextSecondary,
                 fontSize = 12.sp
             )
@@ -833,8 +839,8 @@ fun AppFreezeTab(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    TextButton(onClick = { onForceStopApp(app) }) {
-                        Text("Stop", color = TurboOrange, fontWeight = FontWeight.Bold)
+                    TextButton(onClick = { onOpenAppDetails(app) }) {
+                        Text("Info", color = TurboOrange, fontWeight = FontWeight.Bold)
                     }
                 }
             }

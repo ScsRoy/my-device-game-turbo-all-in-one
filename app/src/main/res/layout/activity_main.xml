@@ -174,7 +174,7 @@
                 android:layout_marginTop="8dp"
                 android:fontFamily="monospace"
                 android:gravity="center"
-                android:text="READY • Non-Root / No Shizuku"
+                android:text="READY • Non-Root"
                 android:textColor="@color/neon_green"
                 android:textSize="11sp" />
         </LinearLayout>

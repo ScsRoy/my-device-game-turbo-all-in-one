@@ -28,8 +28,6 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import com.royvan.royturbo12c.utils.FreeformLauncher
-import com.royvan.royturbo12c.utils.ShizukuManager
-import com.royvan.royturbo12c.utils.ShizukuStatus
 import com.royvan.royturbo12c.utils.SystemUtils
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -161,11 +159,10 @@ class GameTurboOverlayService : Service() {
     }
 
     private fun triggerAutoOptimizeAndFanOverlay(gamePkg: String) {
-        val (killed, freedMb) = SystemUtils.boostRamStandard(this)
-        if (ShizukuManager.checkStatus() == ShizukuStatus.READY) {
-            ShizukuManager.executeShellCommand("pm trim-caches 536870912")
-        }
+        val fgPkg = lastForegroundPkg.ifEmpty { gamePkg }.takeIf { it.isNotEmpty() }
+        val (killed, freedMb) = SystemUtils.clearAllBackgroundApps(this, excludePackage = fgPkg)
         showFanTurboBanner(gamePkg, killed, freedMb)
+        Toast.makeText(this, "Dibersihkan $killed apps latar (+${freedMb}MB RAM)", Toast.LENGTH_SHORT).show()
     }
 
     private fun overlayLayoutType(): Int {
@@ -572,8 +569,9 @@ class GameTurboOverlayService : Service() {
             marginEnd = 3.dp()
         })
         gridRow2.addView(createFeatureTile("Memory optim", "Free up RAM") {
-            val (killed, freedMb) = SystemUtils.boostRamStandard(this)
-            Toast.makeText(this, "Dibersihkan $killed apps (+${freedMb}MB)", Toast.LENGTH_SHORT).show()
+            val fgPkg = lastForegroundPkg.takeIf { it.isNotEmpty() }
+            val (killed, freedMb) = SystemUtils.clearAllBackgroundApps(this, excludePackage = fgPkg)
+            Toast.makeText(this, "Dibersihkan $killed apps latar (+${freedMb}MB RAM)", Toast.LENGTH_SHORT).show()
             hideSidebarPanel()
             showSidebarPanel()
         }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {

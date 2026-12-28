@@ -44,24 +44,7 @@ object FreeformLauncher {
         val top = ((dm.heightPixels - height) / 2).coerceAtLeast(0)
         val bounds = Rect(left, top, left + width, top + height)
 
-        // Prioritas 1: Shizuku shell (Paling stabil di HyperOS)
-        if (ShizukuManager.checkStatus() == ShizukuStatus.READY) {
-            val component = launchIntent.component?.flattenToShortString()
-            if (!component.isNullOrEmpty()) {
-                // Pastikan flag freeform global aktif di HyperOS/Android
-                ShizukuManager.executeShellCommand("settings put global enable_freeform_support 1")
-                ShizukuManager.executeShellCommand("settings put global force_resizable_activities 1")
-
-                val (ok, _) = ShizukuManager.executeShellCommand(
-                    "am start --windowingMode 5 --activity-multiple-task -f 0x10008000 -n $component"
-                )
-                if (ok) {
-                    return Pair(true, "Dibuka via Shizuku Freeform: $pkg")
-                }
-            }
-        }
-
-        // Prioritas 2: Fallback tanpa Shizuku (Intent MIUI/HyperOS + setLaunchBounds)
+        // Jalur standar: ActivityOptions.setLaunchBounds + MIUI/HyperOS extras (tanpa Shizuku)
         return try {
             launchIntent.addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK or
@@ -89,7 +72,7 @@ object FreeformLauncher {
             }
 
             context.startActivity(launchIntent, options.toBundle())
-            Pair(true, "Pop-Up dikirim (Jika fullscreen, aktifkan Shizuku / Freeform)")
+            Pair(true, "Pop-Up dikirim (Jika fullscreen, aktifkan Freeform di Opsi Pengembang)")
         } catch (e: Exception) {
             Pair(false, "Gagal membuka $pkg: ${e.message}")
         }

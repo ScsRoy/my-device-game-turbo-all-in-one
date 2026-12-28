@@ -1,2 +1,1 @@
--keep class rikka.shizuku.** { *; }
--dontwarn rikka.shizuku.**
+# RoyTurbo 12C - ProGuard rules

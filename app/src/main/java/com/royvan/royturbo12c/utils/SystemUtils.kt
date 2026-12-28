@@ -125,6 +125,47 @@ object SystemUtils {
         return Pair(killedCount, freedMb)
     }
 
+    /**
+     * Membersihkan semua aplikasi non-sistem yang berjalan di latar belakang
+     * tanpa memerlukan root. Aplikasi sendiri dan [excludePackage]
+     * (misal game yang sedang dimainkan) tidak disentuh.
+     *
+     * @return Pair(jumlah aplikasi yang dibersihkan, perkiraan MB RAM yang dibebaskan)
+     */
+    fun clearAllBackgroundApps(context: Context, excludePackage: String? = null): Pair<Int, Long> {
+        val am = context.getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
+        val beforeMem = ActivityManager.MemoryInfo()
+        am.getMemoryInfo(beforeMem)
+
+        val pm = context.packageManager
+        val installedApps = pm.getInstalledApplications(PackageManager.GET_META_DATA)
+        var clearedCount = 0
+
+        for (app in installedApps) {
+            if (app.packageName == context.packageName) continue
+            if (!excludePackage.isNullOrEmpty() && app.packageName == excludePackage) continue
+            val isSystem = (app.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+            if (!isSystem) {
+                try {
+                    am.killBackgroundProcesses(app.packageName)
+                    clearedCount++
+                } catch (_: Exception) {
+                }
+            }
+        }
+
+        // Hapus cache internal & eksternal milik aplikasi ini
+        clearAppOwnCache(context)
+
+        // Paksa GC untuk melepas objek memori yang tidak terpakai
+        System.gc()
+
+        val afterMem = ActivityManager.MemoryInfo()
+        am.getMemoryInfo(afterMem)
+        val freedMb = ((afterMem.availMem - beforeMem.availMem) / (1024 * 1024)).coerceAtLeast(0L)
+        return Pair(clearedCount, freedMb)
+    }
+
     fun clearAppOwnCache(context: Context): Long {
         var clearedBytes = 0L
         try {

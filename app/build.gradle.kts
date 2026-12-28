@@ -11,8 +11,8 @@ android {
         applicationId = "com.royvan.royturbo12c"
         minSdk = 28
         targetSdk = 34
-        versionCode = 5
-        versionName = "1.2.12"
+        versionCode = 6
+        versionName = "1.3.0"
 
         vectorDrawables {
             useSupportLibrary = true
@@ -69,8 +69,4 @@ dependencies {
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.material:material-icons-extended")
-
-    // Shizuku API untuk kontrol sistem/ADB tanpa root pada HyperOS / MIUI Redmi 12C
-    implementation("dev.rikka.shizuku:api:13.1.5")
-    implementation("dev.rikka.shizuku:provider:13.1.5")
 }
