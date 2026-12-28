@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Outer Cyber Octagon -->
+    <path
+        android:fillColor="#0C1322"
+        android:strokeColor="#FF6B00"
+        android:strokeWidth="2.8"
+        android:pathData="M54,22 L76,31 L85,54 L76,77 L54,86 L32,77 L23,54 L32,31 Z" />
+    <!-- Cyan Inner Arc Accent -->
+    <path
+        android:strokeColor="#00E5FF"
+        android:strokeWidth="2.4"
+        android:pathData="M34,42 A23,23 0 0,1 66,34" />
+    <path
+        android:strokeColor="#00E5FF"
+        android:strokeWidth="2.4"
+        android:pathData="M74,66 A23,23 0 0,1 42,74" />
+    <!-- Turbo Bolt -->
+    <path
+        android:fillColor="#00E5FF"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="0.8"
+        android:pathData="M58,31 L40,56 L53,56 L49,77 L68,51 L55,51 Z" />
+</vector>

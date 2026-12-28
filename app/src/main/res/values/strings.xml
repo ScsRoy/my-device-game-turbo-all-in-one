@@ -1,0 +1,31 @@
+<resources>
+    <string name="app_name">RoyTurbo 12C</string>
+
+    <!-- Legacy strings (dipakai resource layout lama) -->
+    <string name="accessibility_service_desc">Layanan aksesoritas RoyTurbo untuk force-stop aplikasi latar belakang.</string>
+    <string name="app_tagline">Game Turbo untuk Redmi 12C</string>
+    <string name="btn_boost">Boost</string>
+    <string name="btn_boost_now">Boost Sekarang</string>
+    <string name="btn_copy_dns">Salin DNS</string>
+    <string name="btn_deep_clean">Deep Clean</string>
+    <string name="btn_firewall_manager">Manajer Firewall</string>
+    <string name="btn_force_stop_queue">Antre Force Stop</string>
+    <string name="btn_hud_start">Mulai HUD</string>
+    <string name="btn_launch">Buka</string>
+    <string name="btn_open_dns">Buka DNS</string>
+    <string name="btn_permissions">Izin</string>
+    <string name="btn_rescan">Pindai Ulang</string>
+    <string name="btn_test_dns">Tes DNS</string>
+    <string name="btn_vpn_start">Mulai VPN</string>
+    <string name="dns_note">Atur DNS untuk mempercepat resolusi game.</string>
+    <string name="force_stop_note">Force stop menghentikan proses latar belakang secara paksa.</string>
+    <string name="hint_search_apps">Cari aplikasi...</string>
+    <string name="kalcer_badge">Kalcer</string>
+    <string name="mode_balanced">Seimbang</string>
+    <string name="mode_pro">Pro</string>
+    <string name="mode_wild">Wild</string>
+    <string name="profile_balanced">Profil Seimbang</string>
+    <string name="profile_eco">Profil Hemat</string>
+    <string name="profile_wild">Profil Wild</string>
+    <string name="vpn_mode_note">Mode VPN untuk routing lalu lintas game.</string>
+</resources>
