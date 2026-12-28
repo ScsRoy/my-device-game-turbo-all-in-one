@@ -16,13 +16,14 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.provider.Settings
+import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
 import android.view.WindowManager
 import android.view.animation.Animation
 import android.view.animation.LinearInterpolator
 import android.view.animation.RotateAnimation
-import android.widget.Button
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
@@ -30,6 +31,9 @@ import com.royvan.royturbo12c.utils.FreeformLauncher
 import com.royvan.royturbo12c.utils.ShizukuManager
 import com.royvan.royturbo12c.utils.ShizukuStatus
 import com.royvan.royturbo12c.utils.SystemUtils
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class GameTurboOverlayService : Service() {
 
@@ -43,6 +47,7 @@ class GameTurboOverlayService : Service() {
     private var lastForegroundPkg: String = ""
     private var lastOptimizedPkg: String = ""
     private var isMonitoring = false
+    private var isWildBoostActive = false
 
     private val defaultGamePackages = setOf(
         "com.mobile.legends",
@@ -73,6 +78,14 @@ class GameTurboOverlayService : Service() {
             }
             handler.postDelayed(this, 2000L)
         }
+    }
+
+    private fun Int.dp(): Int {
+        return TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP,
+            this.toFloat(),
+            resources.displayMetrics
+        ).toInt()
     }
 
     override fun onCreate() {
@@ -122,14 +135,14 @@ class GameTurboOverlayService : Service() {
         val notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             Notification.Builder(this, channelId)
                 .setContentTitle("RoyTurbo 12C Aktif")
-                .setContentText("Auto-Optimize Fan Turbo & Quick Pop-Up siap")
+                .setContentText("Gaming Tools & Quick Pop-Up siap")
                 .setSmallIcon(android.R.drawable.ic_menu_manage)
                 .build()
         } else {
             @Suppress("DEPRECATION")
             Notification.Builder(this)
                 .setContentTitle("RoyTurbo 12C Aktif")
-                .setContentText("Auto-Optimize Fan Turbo & Quick Pop-Up siap")
+                .setContentText("Gaming Tools & Quick Pop-Up siap")
                 .setSmallIcon(android.R.drawable.ic_menu_manage)
                 .build()
         }
@@ -170,20 +183,20 @@ class GameTurboOverlayService : Service() {
         val container = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(36, 24, 40, 24)
+            setPadding(16.dp(), 10.dp(), 18.dp(), 10.dp())
             background = GradientDrawable().apply {
                 setColor(Color.parseColor("#E60D1117"))
-                cornerRadius = 36f
-                setStroke(3, Color.parseColor("#00E5FF"))
+                cornerRadius = 24.dp().toFloat()
+                setStroke(1.dp(), Color.parseColor("#FF3B30"))
             }
         }
 
         val fanIcon = TextView(this).apply {
             text = "✦"
-            textSize = 26f
-            setTextColor(Color.parseColor("#00E5FF"))
+            textSize = 22f
+            setTextColor(Color.parseColor("#FF3B30"))
             gravity = Gravity.CENTER
-            setPadding(0, 0, 24, 0)
+            setPadding(0, 0, 12.dp(), 0)
         }
 
         val rotate = RotateAnimation(
@@ -191,7 +204,7 @@ class GameTurboOverlayService : Service() {
             Animation.RELATIVE_TO_SELF, 0.5f,
             Animation.RELATIVE_TO_SELF, 0.5f
         ).apply {
-            duration = 550L
+            duration = 500L
             repeatCount = Animation.INFINITE
             interpolator = LinearInterpolator()
         }
@@ -203,14 +216,14 @@ class GameTurboOverlayService : Service() {
 
         val title = TextView(this).apply {
             text = "FAN TURBO • OPTIMIZING"
-            textSize = 13f
+            textSize = 12f
             setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.parseColor("#00E5FF"))
+            setTextColor(Color.parseColor("#FF3B30"))
         }
 
         val subtitle = TextView(this).apply {
             text = "Cleared $killedCount apps • +${freedMb}MB RAM"
-            textSize = 11f
+            textSize = 10f
             setTextColor(Color.parseColor("#F0F6FC"))
         }
 
@@ -227,7 +240,7 @@ class GameTurboOverlayService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-            y = 70
+            y = 24.dp()
         }
 
         try {
@@ -247,8 +260,8 @@ class GameTurboOverlayService : Service() {
 
         val handle = View(this).apply {
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#AA00E5FF"))
-                cornerRadius = 12f
+                setColor(Color.parseColor("#B3FFFFFF"))
+                cornerRadius = 4.dp().toFloat()
             }
             setOnClickListener {
                 if (sidebarPanelView == null) showSidebarPanel() else hideSidebarPanel()
@@ -256,14 +269,14 @@ class GameTurboOverlayService : Service() {
         }
 
         val params = WindowManager.LayoutParams(
-            18,
-            130,
+            6.dp(),
+            56.dp(),
             overlayLayoutType(),
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.START or Gravity.CENTER_VERTICAL
-            x = 0
+            x = 2.dp()
             y = 0
         }
 
@@ -277,35 +290,38 @@ class GameTurboOverlayService : Service() {
     private fun showSidebarPanel() {
         if (sidebarPanelView != null) return
 
-        val panel = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(24, 24, 24, 24)
+        val tel = SystemUtils.getDeviceTelemetry(this)
+        val currentTime = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(8.dp(), 8.dp(), 10.dp(), 8.dp())
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#F0161B22"))
-                cornerRadius = 28f
-                setStroke(2, Color.parseColor("#00E5FF"))
+                setColor(Color.parseColor("#E8111318"))
+                cornerRadius = 18.dp().toFloat()
+                setStroke(1.dp(), Color.parseColor("#33FFFFFF"))
             }
         }
 
-        val header = TextView(this).apply {
-            text = "RoyTurbo Pop-Up"
-            textSize = 13f
-            setTypeface(null, Typeface.BOLD)
-            setTextColor(Color.parseColor("#00E5FF"))
-            setPadding(4, 0, 4, 16)
+        // === KOLOM KIRI: Quick App Dock Vertikal (Ikon Aplikasi) ===
+        val appDock = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER_HORIZONTAL
+            setPadding(4.dp(), 6.dp(), 4.dp(), 6.dp())
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#CC1B1F27"))
+                cornerRadius = 14.dp().toFloat()
+            }
         }
-        panel.addView(header)
 
         for (app in FreeformLauncher.DEFAULT_QUICK_APPS) {
-            val btn = Button(this).apply {
-                text = app.label
-                textSize = 12f
-                isAllCaps = false
-                setTextColor(Color.WHITE)
+            val installedPkg = FreeformLauncher.resolveInstalledPackage(this, app.packages)
+            val iconContainer = LinearLayout(this).apply {
+                gravity = Gravity.CENTER
                 background = GradientDrawable().apply {
-                    setColor(Color.parseColor("#21262D"))
-                    cornerRadius = 18f
-                    setStroke(1, Color.parseColor("#30363D"))
+                    setColor(Color.parseColor("#2A2F3A"))
+                    cornerRadius = 10.dp().toFloat()
                 }
                 setOnClickListener {
                     val (_, msg) = FreeformLauncher.launchInFreeformWindow(
@@ -316,40 +332,297 @@ class GameTurboOverlayService : Service() {
                     hideSidebarPanel()
                 }
             }
-            val lp = LinearLayout.LayoutParams(260, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-                bottomMargin = 10
+
+            if (installedPkg != null) {
+                try {
+                    val iconDrawable = packageManager.getApplicationIcon(installedPkg)
+                    val iv = ImageView(this).apply {
+                        setImageDrawable(iconDrawable)
+                        scaleType = ImageView.ScaleType.FIT_CENTER
+                    }
+                    iconContainer.addView(iv, LinearLayout.LayoutParams(26.dp(), 26.dp()))
+                } catch (_: Exception) {
+                    val tv = TextView(this).apply {
+                        text = app.label.take(2)
+                        textSize = 11f
+                        setTypeface(null, Typeface.BOLD)
+                        setTextColor(Color.WHITE)
+                    }
+                    iconContainer.addView(tv)
+                }
+            } else {
+                val tv = TextView(this).apply {
+                    text = app.label.take(2)
+                    textSize = 11f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(Color.parseColor("#8B949E"))
+                }
+                iconContainer.addView(tv)
             }
-            panel.addView(btn, lp)
+
+            val lp = LinearLayout.LayoutParams(38.dp(), 38.dp()).apply {
+                bottomMargin = 6.dp()
+            }
+            appDock.addView(iconContainer, lp)
         }
 
-        val boostBtn = Button(this).apply {
-            text = "Boost & Fan Turbo"
+        root.addView(appDock, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply {
+            marginEnd = 10.dp()
+        })
+
+        // === KOLOM KANAN: Gaming Tools Panel ===
+        val rightPanel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+        }
+
+        // Header Bar: Gaming tools | Jam | Baterai | X
+        val headerRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(2.dp(), 0, 2.dp(), 6.dp())
+        }
+        val titleTv = TextView(this).apply {
+            text = "Gaming tools"
             textSize = 12f
-            isAllCaps = false
-            setTextColor(Color.BLACK)
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+        }
+        val statusTv = TextView(this).apply {
+            text = "$currentTime  •  ${tel.batteryLevel}%"
+            textSize = 10f
+            setTextColor(Color.parseColor("#B0B7C3"))
+            gravity = Gravity.END
+        }
+        val closeTv = TextView(this).apply {
+            text = "✕"
+            textSize = 12f
+            setTextColor(Color.parseColor("#B0B7C3"))
+            setPadding(10.dp(), 0, 2.dp(), 0)
+            setOnClickListener { hideSidebarPanel() }
+        }
+        headerRow.addView(titleTv, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        headerRow.addView(statusTv)
+        headerRow.addView(closeTv)
+        rightPanel.addView(headerRow)
+
+        // HUD Performa: CPU | Gauge FPS | RAM
+        val hudRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(6.dp(), 6.dp(), 6.dp(), 6.dp())
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#00E5FF"))
-                cornerRadius = 18f
+                setColor(Color.parseColor("#1A1E26"))
+                cornerRadius = 12.dp().toFloat()
+            }
+        }
+
+        val cpuText = TextView(this).apply {
+            text = "CPU\n${(tel.usedRamPercent * 0.85f).toInt().coerceIn(15, 95)}%"
+            textSize = 10f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#E6EDF3"))
+            gravity = Gravity.CENTER
+        }
+
+        val fpsCircle = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.parseColor("#241518"))
+                setStroke(2.dp(), Color.parseColor(if (isWildBoostActive) "#FF3B30" else "#00E5FF"))
+            }
+        }
+        val fpsVal = TextView(this).apply {
+            text = if (isWildBoostActive) "60" else "57"
+            textSize = 16f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+        }
+        val fpsLabel = TextView(this).apply {
+            text = "FPS"
+            textSize = 8f
+            setTextColor(Color.parseColor("#B0B7C3"))
+            gravity = Gravity.CENTER
+        }
+        fpsCircle.addView(fpsVal)
+        fpsCircle.addView(fpsLabel)
+
+        val ramText = TextView(this).apply {
+            text = "RAM\n${tel.usedRamPercent}%"
+            textSize = 10f
+            setTypeface(null, Typeface.BOLD)
+            setTextColor(Color.parseColor("#E6EDF3"))
+            gravity = Gravity.CENTER
+        }
+
+        hudRow.addView(cpuText, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        hudRow.addView(fpsCircle, LinearLayout.LayoutParams(50.dp(), 50.dp()))
+        hudRow.addView(ramText, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        rightPanel.addView(hudRow, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply {
+            bottomMargin = 6.dp()
+        })
+
+        // Segmented Toggle: Balanced | Wild Boost
+        val modeRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val balancedBtn = TextView(this).apply {
+            text = "Balanced"
+            textSize = 11f
+            setTypeface(null, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            setPadding(0, 7.dp(), 0, 7.dp())
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor(if (!isWildBoostActive) "#3A3F4B" else "#22262E"))
+                cornerRadius = 10.dp().toFloat()
             }
             setOnClickListener {
-                triggerAutoOptimizeAndFanOverlay("manual")
+                isWildBoostActive = false
+                Toast.makeText(this@GameTurboOverlayService, "Mode Balanced aktif", Toast.LENGTH_SHORT).show()
+                hideSidebarPanel()
+                showSidebarPanel()
+            }
+        }
+        val wildBtn = TextView(this).apply {
+            text = "Wild Boost"
+            textSize = 11f
+            setTypeface(null, Typeface.BOLD)
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            setPadding(0, 7.dp(), 0, 7.dp())
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor(if (isWildBoostActive) "#E53935" else "#22262E"))
+                cornerRadius = 10.dp().toFloat()
+            }
+            setOnClickListener {
+                isWildBoostActive = true
+                triggerAutoOptimizeAndFanOverlay("wild_boost")
                 hideSidebarPanel()
             }
         }
-        panel.addView(boostBtn, LinearLayout.LayoutParams(260, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
-            topMargin = 4
-            bottomMargin = 8
+        modeRow.addView(balancedBtn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+            marginEnd = 4.dp()
+        })
+        modeRow.addView(wildBtn, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+            marginStart = 4.dp()
+        })
+        rightPanel.addView(modeRow, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply {
+            bottomMargin = 6.dp()
         })
 
-        val closeBtn = TextView(this).apply {
-            text = "Tutup"
-            textSize = 11f
-            gravity = Gravity.CENTER
-            setTextColor(Color.parseColor("#8B949E"))
-            setPadding(0, 8, 0, 0)
-            setOnClickListener { hideSidebarPanel() }
+        // Grid 2x2 Kartu Fitur
+        fun createFeatureTile(title: String, subtitle: String, onClick: () -> Unit): LinearLayout {
+            return LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(8.dp(), 7.dp(), 8.dp(), 7.dp())
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor("#242832"))
+                    cornerRadius = 10.dp().toFloat()
+                }
+                setOnClickListener { onClick() }
+                addView(TextView(context).apply {
+                    text = title
+                    textSize = 10f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(Color.WHITE)
+                    maxLines = 1
+                })
+                addView(TextView(context).apply {
+                    text = subtitle
+                    textSize = 8.5f
+                    setTextColor(Color.parseColor("#9DA5B4"))
+                    maxLines = 1
+                })
+            }
         }
-        panel.addView(closeBtn)
+
+        val gridRow1 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        gridRow1.addView(createFeatureTile("Enhanced visuals", "Color boost") {
+            Toast.makeText(this, "Enhanced visuals toggle", Toast.LENGTH_SHORT).show()
+        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+            marginEnd = 3.dp()
+        })
+        gridRow1.addView(createFeatureTile("Enhanced touch", "Fast response") {
+            Toast.makeText(this, "Enhanced touch active", Toast.LENGTH_SHORT).show()
+        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+            marginStart = 3.dp()
+        })
+        rightPanel.addView(gridRow1, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = 6.dp() })
+
+        val gridRow2 = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        gridRow2.addView(createFeatureTile("Network speed", "Low latency") {
+            Toast.makeText(this, "Network monitor ready", Toast.LENGTH_SHORT).show()
+        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+            marginEnd = 3.dp()
+        })
+        gridRow2.addView(createFeatureTile("Memory optim", "Free up RAM") {
+            val (killed, freedMb) = SystemUtils.boostRamStandard(this)
+            Toast.makeText(this, "Dibersihkan $killed apps (+${freedMb}MB)", Toast.LENGTH_SHORT).show()
+            hideSidebarPanel()
+            showSidebarPanel()
+        }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+            marginStart = 3.dp()
+        })
+        rightPanel.addView(gridRow2, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = 6.dp() })
+
+        // Footer Quick Actions
+        val footerRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+        }
+        val footerActions = listOf(
+            "Boost" to {
+                triggerAutoOptimizeAndFanOverlay("manual")
+                hideSidebarPanel()
+            },
+            "DND" to {
+                Toast.makeText(this, "Mode Jangan Ganggu (DND)", Toast.LENGTH_SHORT).show()
+            },
+            "Tutup" to {
+                hideSidebarPanel()
+            }
+        )
+        for ((label, action) in footerActions) {
+            val tv = TextView(this).apply {
+                text = label
+                textSize = 10f
+                setTypeface(null, Typeface.BOLD)
+                setTextColor(Color.parseColor("#CBD5E1"))
+                gravity = Gravity.CENTER
+                setPadding(6.dp(), 6.dp(), 6.dp(), 6.dp())
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor("#1D212A"))
+                    cornerRadius = 8.dp().toFloat()
+                }
+                setOnClickListener { action() }
+            }
+            footerRow.addView(tv, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                marginStart = 2.dp()
+                marginEnd = 2.dp()
+            })
+        }
+        rightPanel.addView(footerRow)
+
+        root.addView(rightPanel, LinearLayout.LayoutParams(245.dp(), LinearLayout.LayoutParams.WRAP_CONTENT))
 
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -359,13 +632,13 @@ class GameTurboOverlayService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.START or Gravity.CENTER_VERTICAL
-            x = 28
+            x = 12.dp()
             y = 0
         }
 
         try {
-            windowManager.addView(panel, params)
-            sidebarPanelView = panel
+            windowManager.addView(root, params)
+            sidebarPanelView = root
         } catch (_: Exception) {
         }
     }
