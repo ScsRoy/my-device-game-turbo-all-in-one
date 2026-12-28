@@ -31,6 +31,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.royvan.royturbo12c.ui.theme.*
+import com.royvan.royturbo12c.utils.PermissionUtils
 import com.royvan.royturbo12c.viewmodel.OtaStatus
 import com.royvan.royturbo12c.viewmodel.PerformanceMode
 import com.royvan.royturbo12c.viewmodel.TurboUiState
@@ -576,6 +577,10 @@ fun Redmi12CTweakTab(
         }
 
         item {
+            PermissionStatusCard()
+        }
+
+        item {
             Card(
                 colors = CardDefaults.cardColors(containerColor = CardBg),
                 border = BorderStroke(1.dp, CardBorder),
@@ -598,6 +603,79 @@ fun Redmi12CTweakTab(
                         Text("Buka Opsi Pengembang", color = TurboCyan)
                     }
                 }
+            }
+        }
+    }
+}
+
+@Composable
+fun PermissionStatusCard() {
+    val context = LocalContext.current
+    var refreshKey by remember { mutableIntStateOf(0) }
+    val usageOk = remember(refreshKey) { PermissionUtils.hasUsageStatsPermission(context) }
+    val writeOk = remember(refreshKey) { PermissionUtils.hasWriteSettingsPermission(context) }
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = CardBg),
+        border = BorderStroke(1.dp, CardBorder),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = "Status Izin",
+                color = TextPrimary,
+                fontWeight = FontWeight.Bold,
+                fontSize = 15.sp
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            PermissionStatusRow(
+                title = "Usage Access",
+                granted = usageOk,
+                onOpen = {
+                    PermissionUtils.openUsageStatsSettings(context)
+                    refreshKey++
+                }
+            )
+            Spacer(modifier = Modifier.height(8.dp))
+            PermissionStatusRow(
+                title = "Write Settings",
+                granted = writeOk,
+                onOpen = {
+                    PermissionUtils.openWriteSettings(context)
+                    refreshKey++
+                }
+            )
+        }
+    }
+}
+
+@Composable
+fun PermissionStatusRow(title: String, granted: Boolean, onOpen: () -> Unit) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .size(8.dp)
+                    .clip(CircleShape)
+                    .background(if (granted) TurboGreen else TurboOrange)
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text(title, color = TextPrimary, fontSize = 13.sp)
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = if (granted) "Aktif" else "Belum Aktif",
+                color = if (granted) TurboGreen else TurboOrange,
+                fontSize = 12.sp,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            TextButton(onClick = onOpen) {
+                Text("Atur", color = TurboCyan, fontSize = 12.sp, fontWeight = FontWeight.Bold)
             }
         }
     }

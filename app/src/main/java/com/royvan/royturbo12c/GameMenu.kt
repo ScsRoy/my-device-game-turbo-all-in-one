@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import android.content.Intent
 import android.widget.Toast
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -27,9 +28,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.graphics.drawable.toBitmap
 import com.royvan.royturbo12c.ui.theme.*
+import com.royvan.royturbo12c.service.GameTurboOverlayService
 import com.royvan.royturbo12c.utils.DndManager
 import com.royvan.royturbo12c.utils.GameSpacePrefs
 import com.royvan.royturbo12c.utils.InstalledAppEntry
+import com.royvan.royturbo12c.utils.OverlayPrefs
 import com.royvan.royturbo12c.utils.StatsPrefs
 import com.royvan.royturbo12c.viewmodel.TurboUiState
 import kotlinx.coroutines.Dispatchers
@@ -244,6 +247,10 @@ fun GameMenuTab(
 
         item {
             DndAutoModeCard()
+        }
+
+        item {
+            MiniHudToggleCard()
         }
 
         item {
@@ -470,10 +477,62 @@ fun DndAutoModeCard() {
 }
 
 @Composable
+fun MiniHudToggleCard() {
+    val context = LocalContext.current
+    var miniHud by remember { mutableStateOf(OverlayPrefs.isMiniHudEnabled(context)) }
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = CardBg),
+        border = BorderStroke(1.dp, if (miniHud) TurboCyan else CardBorder),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Mini HUD Melayang",
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Tampilkan suhu & penggunaan RAM melayang saat bermain. Bisa digeser posisinya.",
+                        color = TextSecondary,
+                        fontSize = 12.sp
+                    )
+                }
+                Switch(
+                    checked = miniHud,
+                    onCheckedChange = { enabled ->
+                        OverlayPrefs.setMiniHudEnabled(context, enabled)
+                        miniHud = enabled
+                        try {
+                            context.startService(
+                                Intent(context, GameTurboOverlayService::class.java).apply {
+                                    action = GameTurboOverlayService.ACTION_REFRESH_HUD
+                                }
+                            )
+                        } catch (_: Exception) {
+                        }
+                    },
+                    colors = SwitchDefaults.colors(checkedThumbColor = TurboCyan)
+                )
+            }
+        }
+    }
+}
+
+@Composable
 fun StatsSessionCard(
     stats: com.royvan.royturbo12c.utils.TurboStatsSnapshot,
     onReset: () -> Unit
 ) {
+    val context = LocalContext.current
     Card(
         colors = CardDefaults.cardColors(containerColor = CardBg),
         border = BorderStroke(1.dp, CardBorder),
@@ -534,8 +593,9 @@ fun StatsSessionCard(
                 stats.peakTempByGame.entries
                     .sortedByDescending { it.value }
                     .forEach { (pkg, temp) ->
+                        val label = StatsPrefs.resolveAppLabel(context, pkg)
                         Text(
-                            text = "$pkg: ${String.format(java.util.Locale.US, "%.1f", temp)}°C",
+                            text = "$label: ${String.format(java.util.Locale.US, "%.1f", temp)}°C",
                             color = TurboCyan,
                             fontSize = 11.sp,
                             textAlign = TextAlign.Center,

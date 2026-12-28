@@ -1,6 +1,6 @@
 {
-  "versionCode": 10,
-  "versionName": "1.4.3",
-  "apkUrl": "https://github.com/ScsRoy/my-device-game-turbo-all-in-one/releases/download/v1.4.3/RoyTurbo12C-1.4.3.apk",
-  "changelog": "Tambah Mini HUD Melayang otomatis, Mode DND opsional, Auto Dinginkan ≥40°C, Quick Settings Tile RoyTurbo Boost, dan Statistik Sesi."
+  "versionCode": 11,
+  "versionName": "1.4.4",
+  "apkUrl": "https://github.com/ScsRoy/my-device-game-turbo-all-in-one/releases/download/v1.4.4/RoyTurbo12C-1.4.4.apk",
+  "changelog": "Sinkronisasi game kustom di overlay, toggle Mini HUD, icon pop-up panel bisa digeser, status izin cepat, dan nama game asli di statistik."
 }

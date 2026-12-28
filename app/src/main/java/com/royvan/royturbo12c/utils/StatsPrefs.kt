@@ -63,6 +63,16 @@ object StatsPrefs {
         }
     }
 
+    fun resolveAppLabel(context: Context, packageName: String): String {
+        return try {
+            val pm = context.packageManager
+            val appInfo = pm.getApplicationInfo(packageName, 0)
+            pm.getApplicationLabel(appInfo).toString()
+        } catch (_: Exception) {
+            packageName.substringAfterLast('.')
+        }
+    }
+
     fun getSnapshot(context: Context): TurboStatsSnapshot {
         resetIfNewWeek(context)
         val p = prefs(context)

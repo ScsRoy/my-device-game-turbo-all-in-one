@@ -30,11 +30,14 @@ import android.widget.Toast
 import com.royvan.royturbo12c.ui.TurboFan3DView
 import com.royvan.royturbo12c.utils.DndManager
 import com.royvan.royturbo12c.utils.FreeformLauncher
+import com.royvan.royturbo12c.utils.GameSpacePrefs
+import com.royvan.royturbo12c.utils.OverlayPrefs
 import com.royvan.royturbo12c.utils.StatsPrefs
 import com.royvan.royturbo12c.utils.SystemUtils
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.abs
 
 class GameTurboOverlayService : Service() {
 
@@ -53,7 +56,6 @@ class GameTurboOverlayService : Service() {
     private var lastOptimizedPkg: String = ""
     private var lastAutoCoolTimestamp: Long = 0L
     private var isMonitoring = false
-    private var isWildBoostActive = true
 
     private val defaultGamePackages = setOf(
         "com.mobile.legends",
@@ -68,24 +70,38 @@ class GameTurboOverlayService : Service() {
 
     companion object {
         const val ACTION_TRIGGER_TURBO = "com.royvan.royturbo12c.ACTION_TRIGGER_TURBO"
+        const val ACTION_REFRESH_HUD = "com.royvan.royturbo12c.ACTION_REFRESH_HUD"
         const val EXTRA_GAME_PACKAGE = "extra_game_package"
         private const val OVERHEAT_THRESHOLD_C = 40.0f
         private const val AUTO_COOL_COOLDOWN_MS = 60_000L
     }
 
+    private fun getAllTrackedGamePackages(): Set<String> {
+        return try {
+            defaultGamePackages + GameSpacePrefs.getSavedGamePackages(this)
+        } catch (_: Exception) {
+            defaultGamePackages
+        }
+    }
+
     private val monitorRunnable = object : Runnable {
         override fun run() {
             if (!isMonitoring) return
+            val trackedGames = getAllTrackedGamePackages()
             val fgPkg = getForegroundPackageName()
             if (fgPkg.isNotEmpty() && fgPkg != lastForegroundPkg) {
                 lastForegroundPkg = fgPkg
-                if (defaultGamePackages.contains(fgPkg)) {
+                if (trackedGames.contains(fgPkg)) {
                     if (lastOptimizedPkg != fgPkg) {
                         lastOptimizedPkg = fgPkg
                         triggerAutoOptimizeAndFanOverlay(fgPkg)
                     }
                     DndManager.enableDndIfPermitted(this@GameTurboOverlayService)
-                    showMiniHud()
+                    if (OverlayPrefs.isMiniHudEnabled(this@GameTurboOverlayService)) {
+                        showMiniHud()
+                    } else {
+                        hideMiniHud()
+                    }
                     showSideHandle()
                 } else if (fgPkg != packageName) {
                     hideSidebarPanel()
@@ -94,9 +110,14 @@ class GameTurboOverlayService : Service() {
                 }
             }
 
+            // Sinkronisasi toggle Mini HUD jika diubah dari aplikasi
+            if (!OverlayPrefs.isMiniHudEnabled(this@GameTurboOverlayService) && miniHudView != null) {
+                hideMiniHud()
+            }
+
             // Update Mini HUD & Cek Suhu Panas (>= 40C -> Auto Dinginkan)
             val tel = SystemUtils.getDeviceTelemetry(this@GameTurboOverlayService)
-            if (lastForegroundPkg.isNotEmpty() && defaultGamePackages.contains(lastForegroundPkg)) {
+            if (lastForegroundPkg.isNotEmpty() && trackedGames.contains(lastForegroundPkg)) {
                 StatsPrefs.recordGamePeakTemp(this@GameTurboOverlayService, lastForegroundPkg, tel.batteryTempC)
             }
             if (miniHudView != null) {
@@ -139,13 +160,28 @@ class GameTurboOverlayService : Service() {
         }
         showSideHandle()
 
-        if (intent?.action == ACTION_TRIGGER_TURBO) {
-            val gamePkg = intent.getStringExtra(EXTRA_GAME_PACKAGE) ?: ""
-            lastOptimizedPkg = gamePkg
-            lastForegroundPkg = gamePkg
-            DndManager.enableDndIfPermitted(this)
-            showMiniHud()
-            triggerAutoOptimizeAndFanOverlay(gamePkg)
+        when (intent?.action) {
+            ACTION_REFRESH_HUD -> {
+                if (OverlayPrefs.isMiniHudEnabled(this) &&
+                    getAllTrackedGamePackages().contains(lastForegroundPkg)
+                ) {
+                    showMiniHud()
+                } else {
+                    hideMiniHud()
+                }
+            }
+            ACTION_TRIGGER_TURBO -> {
+                val gamePkg = intent.getStringExtra(EXTRA_GAME_PACKAGE) ?: ""
+                lastOptimizedPkg = gamePkg
+                lastForegroundPkg = gamePkg
+                DndManager.enableDndIfPermitted(this)
+                if (OverlayPrefs.isMiniHudEnabled(this)) {
+                    showMiniHud()
+                } else {
+                    hideMiniHud()
+                }
+                triggerAutoOptimizeAndFanOverlay(gamePkg)
+            }
         }
 
         return START_STICKY
@@ -213,7 +249,6 @@ class GameTurboOverlayService : Service() {
         )
     }
 
-    // Nomor 4: Auto Dinginkan saat suhu >= 40°C
     private fun triggerAutoCoolDown(tempC: Float) {
         val (killed, freedMb) = SystemUtils.clearAllBackgroundApps(
             this,
@@ -230,7 +265,7 @@ class GameTurboOverlayService : Service() {
                     Settings.System.SCREEN_BRIGHTNESS_MODE,
                     Settings.System.SCREEN_BRIGHTNESS_MODE_MANUAL
                 )
-                Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, 102) // ~40%
+                Settings.System.putInt(contentResolver, Settings.System.SCREEN_BRIGHTNESS, 102)
                 brightnessNote = "Kecerahan diturunkan ke 40%"
             } catch (_: Exception) {
             }
@@ -253,7 +288,6 @@ class GameTurboOverlayService : Service() {
         }
     }
 
-    // Nomor 1: Mini HUD Melayang (otomatis & bisa digeser)
     @SuppressLint("ClickableViewAccessibility")
     private fun showMiniHud() {
         if (miniHudView != null) return
@@ -428,24 +462,77 @@ class GameTurboOverlayService : Service() {
         }
     }
 
+    // ICON Pop Up Panel / Side Handle yang bisa digeser-geser & disimpan posisinya
+    @SuppressLint("ClickableViewAccessibility")
     private fun showSideHandle() {
         if (sideHandleView != null) return
+
+        val (savedX, savedY) = OverlayPrefs.getHandlePosition(this, 4.dp(), 0)
+
         val handle = View(this).apply {
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#CC00E5FF"))
-                cornerRadius = 4.dp().toFloat()
-            }
-            setOnClickListener {
-                if (sidebarPanelView == null) showSidebarPanel() else hideSidebarPanel()
+                setColor(Color.parseColor("#D900E5FF"))
+                cornerRadius = 6.dp().toFloat()
+                setStroke(1.dp(), Color.parseColor("#88FFFFFF"))
             }
         }
+
         val params = WindowManager.LayoutParams(
-            6.dp(), 58.dp(), overlayLayoutType(),
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT
+            10.dp(),
+            60.dp(),
+            overlayLayoutType(),
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.START or Gravity.CENTER_VERTICAL
-            x = 2.dp()
+            x = savedX
+            y = savedY
         }
+
+        handle.setOnTouchListener(object : View.OnTouchListener {
+            private var initX = 0
+            private var initY = 0
+            private var touchX = 0f
+            private var touchY = 0f
+            private var isDragging = false
+
+            override fun onTouch(v: View, event: MotionEvent): Boolean {
+                when (event.action) {
+                    MotionEvent.ACTION_DOWN -> {
+                        initX = params.x
+                        initY = params.y
+                        touchX = event.rawX
+                        touchY = event.rawY
+                        isDragging = false
+                        return true
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        val dx = (event.rawX - touchX).toInt()
+                        val dy = (event.rawY - touchY).toInt()
+                        if (abs(dx) > 10 || abs(dy) > 10) {
+                            isDragging = true
+                            params.x = (initX + dx).coerceAtLeast(0)
+                            params.y = initY + dy
+                            try {
+                                windowManager.updateViewLayout(handle, params)
+                            } catch (_: Exception) {
+                            }
+                        }
+                        return true
+                    }
+                    MotionEvent.ACTION_UP -> {
+                        if (isDragging) {
+                            OverlayPrefs.saveHandlePosition(this@GameTurboOverlayService, params.x, params.y)
+                        } else {
+                            if (sidebarPanelView == null) showSidebarPanel() else hideSidebarPanel()
+                        }
+                        return true
+                    }
+                }
+                return false
+            }
+        })
+
         try {
             windowManager.addView(handle, params)
             sideHandleView = handle
