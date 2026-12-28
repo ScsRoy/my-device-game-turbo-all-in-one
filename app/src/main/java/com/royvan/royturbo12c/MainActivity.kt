@@ -32,9 +32,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.royvan.royturbo12c.service.GameTurboOverlayService
 import com.royvan.royturbo12c.ui.theme.*
+import com.royvan.royturbo12c.utils.NetworkPingUtils
 import com.royvan.royturbo12c.utils.PermissionUtils
+import com.royvan.royturbo12c.utils.PingResult
 import com.royvan.royturbo12c.utils.ThemePrefs
 import com.royvan.royturbo12c.utils.TurboAccentTheme
+import kotlinx.coroutines.launch
 import com.royvan.royturbo12c.viewmodel.OtaStatus
 import com.royvan.royturbo12c.viewmodel.PerformanceMode
 import com.royvan.royturbo12c.viewmodel.TurboUiState
@@ -598,6 +601,14 @@ fun Redmi12CTweakTab(
         }
 
         item {
+            PingCheckCard()
+        }
+
+        item {
+            VpnRecommendationCard()
+        }
+
+        item {
             Card(
                 colors = CardDefaults.cardColors(containerColor = CardBg),
                 border = BorderStroke(1.dp, CardBorder),
@@ -780,6 +791,181 @@ fun LowBatteryGuardCard() {
                 },
                 colors = SwitchDefaults.colors(checkedThumbColor = TurboCyan)
             )
+        }
+    }
+}
+
+@Composable
+fun PingCheckCard() {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var networkType by remember { mutableStateOf(NetworkPingUtils.getCurrentNetworkType(context)) }
+    var results by remember { mutableStateOf<List<PingResult>?>(null) }
+    var testing by remember { mutableStateOf(false) }
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = CardBg),
+        border = BorderStroke(1.dp, CardBorder),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        text = "Cek Ping & Jaringan Cepat",
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp
+                    )
+                    Text(
+                        text = "Jaringan aktif: $networkType",
+                        color = TurboCyan,
+                        fontSize = 12.sp
+                    )
+                }
+                Button(
+                    onClick = {
+                        testing = true
+                        results = null
+                        scope.launch {
+                            networkType = NetworkPingUtils.getCurrentNetworkType(context)
+                            results = NetworkPingUtils.runQuickPingSuite(context)
+                            testing = false
+                        }
+                    },
+                    enabled = !testing,
+                    colors = ButtonDefaults.buttonColors(containerColor = TurboCyan),
+                    shape = RoundedCornerShape(10.dp)
+                ) {
+                    if (testing) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(14.dp),
+                            color = Color.Black,
+                            strokeWidth = 2.dp
+                        )
+                        Spacer(modifier = Modifier.width(6.dp))
+                    }
+                    Text(
+                        text = if (testing) "Menguji..." else "Tes Ping Sekarang",
+                        color = Color.Black,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 12.sp
+                    )
+                }
+            }
+            if (results != null) {
+                Spacer(modifier = Modifier.height(10.dp))
+                results!!.forEach { r ->
+                    val color = when {
+                        r.pingMs < 0 -> TurboOrange
+                        r.pingMs < 50 -> TurboGreen
+                        r.pingMs < 100 -> TurboCyan
+                        r.pingMs < 160 -> TurboOrange
+                        else -> Color(0xFFFF5252)
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 3.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(r.hostLabel, color = TextPrimary, fontSize = 13.sp)
+                        Text(
+                            text = if (r.pingMs < 0) "${r.statusText} • Timeout" else "${r.pingMs} ms • ${r.statusText}",
+                            color = color,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun VpnRecommendationCard() {
+    val context = LocalContext.current
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = CardBg),
+        border = BorderStroke(1.dp, CardBorder),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                text = "Rekomendasi VPN Gaming (Latensi Rendah)",
+                color = TextPrimary,
+                fontWeight = FontWeight.Bold,
+                fontSize = 15.sp
+            )
+            Spacer(modifier = Modifier.height(4.dp))
+            Text(
+                text = "VPN ringan untuk mengurangi ping & packet loss di Redmi 12C.",
+                color = TextSecondary,
+                fontSize = 12.sp
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            NetworkPingUtils.RECOMMENDED_VPNS.forEach { vpn ->
+                val installed = remember(vpn.packageName) {
+                    NetworkPingUtils.isPackageInstalled(context, vpn.packageName)
+                }
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Text(
+                                text = vpn.name,
+                                color = TextPrimary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(Color(0xFF132634))
+                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                            ) {
+                                Text(
+                                    text = vpn.badge,
+                                    color = TurboCyan,
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                        Text(
+                            text = vpn.description,
+                            color = TextSecondary,
+                            fontSize = 11.sp
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(8.dp))
+                    OutlinedButton(
+                        onClick = { NetworkPingUtils.openOrInstallVpn(context, vpn) },
+                        border = BorderStroke(1.dp, if (installed) TurboGreen else TurboCyan),
+                        shape = RoundedCornerShape(8.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = if (installed) "Buka" else "Install",
+                            color = if (installed) TurboGreen else TurboCyan,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
         }
     }
 }

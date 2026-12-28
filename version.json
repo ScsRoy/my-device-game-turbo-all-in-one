@@ -1,6 +1,6 @@
 {
-  "versionCode": 12,
-  "versionName": "1.5.0",
-  "apkUrl": "https://github.com/ScsRoy/my-device-game-turbo-all-in-one/releases/download/v1.5.0/RoyTurbo12C-1.5.0.apk",
-  "changelog": "Tambah Pembersih Cache Media Game, Tema Aksen Kustom (Neon Cyan, Crimson, Gold), dan Mode Hemat Daya Darurat saat baterai < 20%."
+  "versionCode": 13,
+  "versionName": "1.5.1",
+  "apkUrl": "https://github.com/ScsRoy/my-device-game-turbo-all-in-one/releases/download/v1.5.1/RoyTurbo12C-1.5.1.apk",
+  "changelog": "Tambah fitur Cek Ping & Jaringan Cepat serta Rekomendasi VPN Gaming latensi rendah."
 }
