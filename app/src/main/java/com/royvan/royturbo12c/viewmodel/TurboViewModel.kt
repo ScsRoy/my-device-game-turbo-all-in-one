@@ -3,6 +3,7 @@ package com.royvan.royturbo12c.viewmodel
 import android.app.Application
 import android.content.Intent
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
@@ -351,6 +352,18 @@ class TurboViewModel(application: Application) : AndroidViewModel(application) {
             val context = getApplication<Application>()
             val intent = context.packageManager.getLaunchIntentForPackage(pkg)
             if (intent != null) {
+                // Picu Auto-Optimize & Floating Fan Turbo 3D sebelum game dibuka
+                if (Settings.canDrawOverlays(context)) {
+                    val overlayIntent = Intent(context, GameTurboOverlayService::class.java).apply {
+                        action = GameTurboOverlayService.ACTION_TRIGGER_TURBO
+                        putExtra(GameTurboOverlayService.EXTRA_GAME_PACKAGE, pkg)
+                    }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        ContextCompat.startForegroundService(context, overlayIntent)
+                    } else {
+                        context.startService(overlayIntent)
+                    }
+                }
                 intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                 context.startActivity(intent)
             } else {

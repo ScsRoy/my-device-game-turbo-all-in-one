@@ -1,28 +1,43 @@
-<?xml version="1.0" encoding="utf-8"?>
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
-    <!-- Outer Cyber Octagon -->
+    <!-- Outer Cyber Ring -->
     <path
-        android:fillColor="#0C1322"
-        android:strokeColor="#FF6B00"
+        android:pathData="M54,24 A30,30 0 1,1 28,69"
+        android:strokeWidth="4.2"
+        android:strokeLineCap="round"
+        android:strokeColor="#00E5FF"
+        android:fillColor="#00000000"/>
+    <path
+        android:pathData="M28,69 A30,30 0 0,1 54,24"
+        android:strokeWidth="3.2"
+        android:strokeLineCap="round"
+        android:strokeColor="#FF3B30"
+        android:fillColor="#00000000"/>
+
+    <!-- Stylized 3D Turbo Blades -->
+    <path
+        android:pathData="M54,54 C54,38 66,30 74,36 C68,45 62,50 54,54 Z"
+        android:fillColor="#00E5FF"/>
+    <path
+        android:pathData="M54,54 C70,54 78,66 72,74 C63,68 58,62 54,54 Z"
+        android:fillColor="#2979FF"/>
+    <path
+        android:pathData="M54,54 C54,70 42,78 34,72 C40,63 46,58 54,54 Z"
+        android:fillColor="#FF3B30"/>
+    <path
+        android:pathData="M54,54 C38,54 30,42 36,34 C45,40 50,46 54,54 Z"
+        android:fillColor="#00B8D4"/>
+
+    <!-- Center Metallic Hub -->
+    <path
+        android:pathData="M54,43 A11,11 0 1,0 54,65 A11,11 0 1,0 54,43 Z"
+        android:fillColor="#0B0F17"
         android:strokeWidth="2.8"
-        android:pathData="M54,22 L76,31 L85,54 L76,77 L54,86 L32,77 L23,54 L32,31 Z" />
-    <!-- Cyan Inner Arc Accent -->
+        android:strokeColor="#FFFFFF"/>
     <path
-        android:strokeColor="#00E5FF"
-        android:strokeWidth="2.4"
-        android:pathData="M34,42 A23,23 0 0,1 66,34" />
-    <path
-        android:strokeColor="#00E5FF"
-        android:strokeWidth="2.4"
-        android:pathData="M74,66 A23,23 0 0,1 42,74" />
-    <!-- Turbo Bolt -->
-    <path
-        android:fillColor="#00E5FF"
-        android:strokeColor="#FFFFFF"
-        android:strokeWidth="0.8"
-        android:pathData="M58,31 L40,56 L53,56 L49,77 L68,51 L55,51 Z" />
+        android:pathData="M54,49 A5,5 0 1,0 54,59 A5,5 0 1,0 54,49 Z"
+        android:fillColor="#00E5FF"/>
 </vector>

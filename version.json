@@ -1,6 +1,6 @@
 {
-  "versionCode": 8,
-  "versionName": "1.4.1",
-  "apkUrl": "https://github.com/ScsRoy/my-device-game-turbo-all-in-one/releases/download/v1.4.1/RoyTurbo12C-1.4.1.apk",
-  "changelog": "Fix Menu Game: daftar aplikasi kosong diperbaiki dengan QUERY_ALL_PACKAGES + query launcher intent, dialog Pilih Game kini memuat ulang daftar aplikasi setiap dibuka."
+  "versionCode": 9,
+  "versionName": "1.4.2",
+  "apkUrl": "https://github.com/ScsRoy/my-device-game-turbo-all-in-one/releases/download/v1.4.2/RoyTurbo12C-1.4.2.apk",
+  "changelog": "Floating Fan Turbo 3D (animasi fan kustom), launcher icon baru, dan auto-trigger Fan Turbo 3D saat game dibuka dari Menu Game."
 }
