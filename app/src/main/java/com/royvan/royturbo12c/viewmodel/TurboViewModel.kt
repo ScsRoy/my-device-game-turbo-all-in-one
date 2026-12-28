@@ -1,10 +1,15 @@
 package com.royvan.royturbo12c.viewmodel
 
 import android.app.Application
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.royvan.royturbo12c.utils.AppRamInfo
 import com.royvan.royturbo12c.utils.DeviceTelemetry
+import com.royvan.royturbo12c.service.GameTurboOverlayService
 import com.royvan.royturbo12c.utils.OtaUpdateManager
 import com.royvan.royturbo12c.utils.ShizukuManager
 import com.royvan.royturbo12c.utils.ShizukuStatus
@@ -39,6 +44,7 @@ data class TurboUiState(
     val isBoosting: Boolean = false,
     val userApps: List<AppRamInfo> = emptyList(),
     val joyoseDisabled: Boolean = false,
+    val fanTurboEnabled: Boolean = false,
     val otaStatus: OtaStatus = OtaStatus.IDLE,
     val otaInfo: OtaUpdateManager.OtaInfo? = null,
     val otaProgress: Int = -1,
@@ -269,6 +275,39 @@ class TurboViewModel(application: Application) : AndroidViewModel(application) {
                     )
                 }
                 appendLog("[OTA Error] ${e.message}")
+            }
+        }
+    }
+
+    fun setFanTurboEnabled(enabled: Boolean) {
+        viewModelScope.launch(Dispatchers.Main) {
+            val context = getApplication<Application>()
+            if (enabled) {
+                if (Settings.canDrawOverlays(context)) {
+                    ContextCompat.startForegroundService(
+                        context,
+                        Intent(context, GameTurboOverlayService::class.java)
+                    )
+                    _uiState.update { it.copy(fanTurboEnabled = true) }
+                    appendLog("Floating Fan Turbo diaktifkan. Deteksi game otomatis berjalan.")
+                } else {
+                    _uiState.update { it.copy(fanTurboEnabled = false) }
+                    appendLog("Izin 'Tampilkan di atas aplikasi lain' diperlukan. Membuka pengaturan...")
+                    try {
+                        context.startActivity(
+                            Intent(
+                                Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                Uri.parse("package:${context.packageName}")
+                            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                    } catch (e: Exception) {
+                        appendLog("[Info] Buka manual: Settings > Aplikasi > RoyTurbo 12C > Tampilkan di atas aplikasi lain.")
+                    }
+                }
+            } else {
+                context.stopService(Intent(context, GameTurboOverlayService::class.java))
+                _uiState.update { it.copy(fanTurboEnabled = false) }
+                appendLog("Floating Fan Turbo dinonaktifkan.")
             }
         }
     }

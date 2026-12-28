@@ -70,6 +70,7 @@ class MainActivity : ComponentActivity() {
                         onSelectMode = { viewModel.selectPerformanceMode(it) },
                         onRequestShizuku = { viewModel.requestShizukuPermission() },
                         onToggleJoyose = { viewModel.toggleJoyosePowerKeeper(it) },
+                        onToggleFanTurbo = { viewModel.setFanTurboEnabled(it) },
                         onForceStopApp = { viewModel.forceStopSingleApp(it) },
                         onRefresh = { viewModel.refreshAll() },
                         onCheckOta = { viewModel.checkOtaUpdate() },
@@ -103,6 +104,7 @@ fun RoyTurboScreen(
     onSelectMode: (PerformanceMode) -> Unit,
     onRequestShizuku: () -> Unit,
     onToggleJoyose: (Boolean) -> Unit,
+    onToggleFanTurbo: (Boolean) -> Unit,
     onForceStopApp: (com.royvan.royturbo12c.utils.AppRamInfo) -> Unit,
     onRefresh: () -> Unit,
     onCheckOta: () -> Unit,
@@ -203,6 +205,7 @@ fun RoyTurboScreen(
                 modifier = Modifier.padding(padding),
                 state = state,
                 onToggleJoyose = onToggleJoyose,
+                onToggleFanTurbo = onToggleFanTurbo,
                 onOpenDevOptions = {
                     try {
                         context.startActivity(Intent(Settings.ACTION_APPLICATION_DEVELOPMENT_SETTINGS))
@@ -467,8 +470,10 @@ fun Redmi12CTweakTab(
     modifier: Modifier,
     state: TurboUiState,
     onToggleJoyose: (Boolean) -> Unit,
+    onToggleFanTurbo: (Boolean) -> Unit,
     onOpenDevOptions: () -> Unit
 ) {
+    val context = LocalContext.current
     LazyColumn(
         modifier = modifier
             .fillMaxSize()
@@ -509,6 +514,20 @@ fun Redmi12CTweakTab(
                     }
                 }
             }
+        }
+
+        item {
+            FanTurboOverlayCard(
+                enabled = state.fanTurboEnabled,
+                onToggle = onToggleFanTurbo,
+                onOpenUsageAccess = {
+                    try {
+                        context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
+                    } catch (_: Exception) {
+                        context.startActivity(Intent(Settings.ACTION_SETTINGS))
+                    }
+                }
+            )
         }
 
         item {
@@ -699,6 +718,63 @@ fun OtaUpdateDialog(
         },
         containerColor = CardBg
     )
+}
+
+@Composable
+fun FanTurboOverlayCard(
+    enabled: Boolean,
+    onToggle: (Boolean) -> Unit,
+    onOpenUsageAccess: () -> Unit
+) {
+    Card(
+        colors = CardDefaults.cardColors(containerColor = CardBg),
+        border = BorderStroke(1.dp, if (enabled) TurboCyan else CardBorder),
+        shape = RoundedCornerShape(16.dp)
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Auto-Optimize & Floating Fan Turbo",
+                        color = TextPrimary,
+                        fontWeight = FontWeight.Bold,
+                        fontSize = 15.sp
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Deteksi otomatis saat masuk game, boost RAM + banner Fan Turbo melayang, dan pop-up aplikasi cepat (WhatsApp, TikTok, Instagram, Threads).",
+                        color = TextSecondary,
+                        fontSize = 12.sp
+                    )
+                }
+                Switch(
+                    checked = enabled,
+                    onCheckedChange = onToggle,
+                    colors = SwitchDefaults.colors(checkedThumbColor = TurboCyan)
+                )
+            }
+            Spacer(modifier = Modifier.height(10.dp))
+            Text(
+                text = "Izin yang dibutuhkan: 'Tampilkan di atas aplikasi lain' dan 'Akses penggunaan' (Usage Access) untuk deteksi game.",
+                color = TextSecondary,
+                fontSize = 11.sp
+            )
+            Spacer(modifier = Modifier.height(10.dp))
+            OutlinedButton(
+                onClick = onOpenUsageAccess,
+                modifier = Modifier.fillMaxWidth(),
+                border = BorderStroke(1.dp, TurboCyan)
+            ) {
+                Icon(Icons.Default.Settings, contentDescription = null, tint = TurboCyan, modifier = Modifier.size(16.dp))
+                Spacer(modifier = Modifier.width(6.dp))
+                Text("Buka Usage Access", color = TurboCyan, fontSize = 12.sp)
+            }
+        }
+    }
 }
 
 @Composable
