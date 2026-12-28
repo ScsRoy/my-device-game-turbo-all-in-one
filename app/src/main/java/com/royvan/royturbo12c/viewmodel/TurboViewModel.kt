@@ -10,6 +10,7 @@ import androidx.lifecycle.viewModelScope
 import com.royvan.royturbo12c.utils.AppRamInfo
 import com.royvan.royturbo12c.utils.DeviceTelemetry
 import com.royvan.royturbo12c.service.GameTurboOverlayService
+import com.royvan.royturbo12c.utils.GameSpacePrefs
 import com.royvan.royturbo12c.utils.OtaUpdateManager
 import com.royvan.royturbo12c.utils.SystemUtils
 import kotlinx.coroutines.Dispatchers
@@ -19,6 +20,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 enum class PerformanceMode(val title: String, val desc: String) {
     DAILY("Hemat & Harian", "Animasi 1.0x, hemat baterai untuk penggunaan harian"),
@@ -40,6 +42,7 @@ data class TurboUiState(
     val activeMode: PerformanceMode = PerformanceMode.DAILY,
     val isBoosting: Boolean = false,
     val userApps: List<AppRamInfo> = emptyList(),
+    val gamePackages: Set<String> = emptySet(),
     val fanTurboEnabled: Boolean = false,
     val otaStatus: OtaStatus = OtaStatus.IDLE,
     val otaInfo: OtaUpdateManager.OtaInfo? = null,
@@ -74,9 +77,20 @@ class TurboViewModel(application: Application) : AndroidViewModel(application) {
             val context = getApplication<Application>()
             val tel = SystemUtils.getDeviceTelemetry(context)
             val apps = SystemUtils.getInstalledUserApps(context)
+            val games = GameSpacePrefs.getSavedGamePackages(context)
             _uiState.update {
-                it.copy(telemetry = tel, userApps = apps)
+                it.copy(telemetry = tel, userApps = apps, gamePackages = games)
             }
+        }
+    }
+
+    fun toggleGamePackage(pkg: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val context = getApplication<Application>()
+            GameSpacePrefs.toggleGamePackage(context, pkg)
+            val games = GameSpacePrefs.getSavedGamePackages(context)
+            _uiState.update { it.copy(gamePackages = games) }
+            appendLog("Daftar game diperbarui (${games.size} game dipilih).")
         }
     }
 
@@ -281,6 +295,66 @@ class TurboViewModel(application: Application) : AndroidViewModel(application) {
                 context.stopService(Intent(context, GameTurboOverlayService::class.java))
                 _uiState.update { it.copy(fanTurboEnabled = false) }
                 appendLog("Floating Fan Turbo dinonaktifkan.")
+            }
+        }
+    }
+
+    /** Pembersihan performa game: kill background (kecuali target), cache, GC, aktifkan Boost Mode. */
+    private suspend fun doStabilizeGame(targetPkg: String?) {
+        val context = getApplication<Application>()
+        val (cleared, freedMb) = SystemUtils.clearAllBackgroundApps(context, excludePackage = targetPkg)
+        SystemUtils.clearAppOwnCache(context)
+        System.gc()
+        if (_uiState.value.activeMode != PerformanceMode.TURBO &&
+            _uiState.value.activeMode != PerformanceMode.EXTREME_GAMING
+        ) {
+            _uiState.update { it.copy(activeMode = PerformanceMode.TURBO) }
+        }
+        appendLog("Stabilkan Game: $cleared aplikasi latar dihentikan, +${freedMb}MB RAM bebas, Boost Mode aktif.")
+        val updatedTel = SystemUtils.getDeviceTelemetry(context)
+        _uiState.update { it.copy(telemetry = updatedTel) }
+    }
+
+    /** Menstabilkan performa sebelum bermain (opsional mengecualikan game target). */
+    fun stabilizeGame(targetPkg: String? = null) {
+        if (_uiState.value.isBoosting) return
+        viewModelScope.launch(Dispatchers.IO) {
+            _uiState.update { it.copy(isBoosting = true) }
+            appendLog("Menstabilkan performa game...")
+            doStabilizeGame(targetPkg)
+            _uiState.update { it.copy(isBoosting = false) }
+        }
+    }
+
+    /** Stabilkan dulu baru langsung membuka game. */
+    fun launchGameWithStabilize(pkg: String) {
+        if (_uiState.value.isBoosting) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isBoosting = true) }
+            appendLog("Stabilkan & Main: $pkg")
+            doStabilizeGame(pkg)
+            launchGameIntent(pkg)
+            _uiState.update { it.copy(isBoosting = false) }
+        }
+    }
+
+    /** Langsung membuka game tanpa boost ulang. */
+    fun launchGame(pkg: String) {
+        viewModelScope.launch {
+            appendLog("Membuka game: $pkg")
+            launchGameIntent(pkg)
+        }
+    }
+
+    private suspend fun launchGameIntent(pkg: String) {
+        withContext(Dispatchers.Main) {
+            val context = getApplication<Application>()
+            val intent = context.packageManager.getLaunchIntentForPackage(pkg)
+            if (intent != null) {
+                intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(intent)
+            } else {
+                appendLog("[Gagal] Game tidak ditemukan / belum terinstal: $pkg")
             }
         }
     }

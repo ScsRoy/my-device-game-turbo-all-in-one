@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -58,6 +59,10 @@ class MainActivity : ComponentActivity() {
                         onClearBackgroundApps = { viewModel.clearAllBackgroundAppsClean() },
                         onToggleFanTurbo = { viewModel.setFanTurboEnabled(it) },
                         onOpenAppDetails = { viewModel.openAppDetails(it) },
+                        onToggleGame = { viewModel.toggleGamePackage(it) },
+                        onStabilizeGame = { viewModel.stabilizeGame(it) },
+                        onLaunchGame = { viewModel.launchGame(it) },
+                        onLaunchGameWithStabilize = { viewModel.launchGameWithStabilize(it) },
                         onRefresh = { viewModel.refreshAll() },
                         onCheckOta = { viewModel.checkOtaUpdate() },
                         onDownloadInstallOta = { viewModel.downloadAndInstallOta() },
@@ -85,6 +90,10 @@ fun RoyTurboScreen(
     onClearBackgroundApps: () -> Unit,
     onToggleFanTurbo: (Boolean) -> Unit,
     onOpenAppDetails: (com.royvan.royturbo12c.utils.AppRamInfo) -> Unit,
+    onToggleGame: (String) -> Unit,
+    onStabilizeGame: (String?) -> Unit,
+    onLaunchGame: (String) -> Unit,
+    onLaunchGameWithStabilize: (String) -> Unit,
     onRefresh: () -> Unit,
     onCheckOta: () -> Unit,
     onDownloadInstallOta: () -> Unit,
@@ -168,6 +177,12 @@ fun RoyTurboScreen(
                     icon = { Icon(Icons.Default.Apps, contentDescription = null) },
                     label = { Text("Aplikasi") }
                 )
+                NavigationBarItem(
+                    selected = selectedTab == 3,
+                    onClick = { selectedTab = 3 },
+                    icon = { Icon(Icons.Default.SportsEsports, contentDescription = null) },
+                    label = { Text("Game") }
+                )
             }
         }
     ) { padding ->
@@ -198,6 +213,14 @@ fun RoyTurboScreen(
                 modifier = Modifier.padding(padding),
                 state = state,
                 onOpenAppDetails = onOpenAppDetails
+            )
+            3 -> GameMenuTab(
+                modifier = Modifier.padding(padding),
+                state = state,
+                onToggleGame = onToggleGame,
+                onStabilizeGame = onStabilizeGame,
+                onLaunchGame = onLaunchGame,
+                onLaunchGameWithStabilize = onLaunchGameWithStabilize
             )
         }
     }
@@ -474,13 +497,29 @@ fun QuickActionButton(
         shape = RoundedCornerShape(12.dp)
     ) {
         Column(
-            modifier = Modifier.padding(12.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(12.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
         ) {
             Icon(icon, contentDescription = null, tint = TurboCyan, modifier = Modifier.size(22.dp))
             Spacer(modifier = Modifier.height(6.dp))
-            Text(title, color = TextPrimary, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-            Text(subtitle, color = TextSecondary, fontSize = 10.sp)
+            Text(
+                title,
+                color = TextPrimary,
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Text(
+                subtitle,
+                color = TextSecondary,
+                fontSize = 10.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth()
+            )
         }
     }
 }
